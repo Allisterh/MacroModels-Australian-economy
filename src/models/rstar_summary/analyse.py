@@ -234,7 +234,8 @@ def plot_real_cash_rate(
     package's own convention, the one every r* here is converted with, so the
     gap between that line and a model's real r* IS that model's stance.
     Realised trimmed mean is what a borrower actually paid, and is the series
-    that erodes when inflation rises.
+    that erodes when inflation rises. A second chart carries the realised
+    deflator alone.
 
     The models are plotted in real terms by the inverse of the conversion
     `sources.gather` applied, so nothing is deflated twice.
@@ -256,40 +257,57 @@ def plot_real_cash_rate(
         inflation.index = inflation.index.to_period("Q")
     realised = _held(inflation, months)
 
+    expected_label = f"Cash rate less {scale_label(scale)}"
+    realised_label = "Cash rate less realised trimmed mean"
     references = pd.DataFrame({
-        f"Cash rate less {scale_label(scale)}": cash - expected,
-        "Cash rate less realised trimmed mean": cash - realised,
+        expected_label: cash - expected,
+        realised_label: cash - realised,
     })
+    colors = {expected_label: "brown", realised_label: "darkgrey"}
     models = _middle_month(pd.DataFrame({
         f"{column}, real": to_real(data[column], scale=scale) for column in data.columns
     }))
 
-    # The two real cash rates are references, drawn in brown and grey
-    # as steps; the model lines take mgplot's own palette.
-    ax = mg.line_plot(
-        references,
-        color=["brown", "darkgrey"],
-        style=["--", "--"],
-        width=[1.0, 1.0],
-        drawstyle="steps-post",
-        annotate=True,
-        rounding=2,
-    )
-    mg.line_plot(models.reindex(months), ax=ax, width=2.0, annotate=True, rounding=2)
-    mg.finalise_plot(
-        ax,
-        title="The real cash rate, and real r*",
-        ylabel="Per cent, real",
-        y0=True,
-        legend={"loc": "best", "fontsize": "x-small"},
-        lheader=(
-            "A rising nominal rate can be a falling real one: "
-            "the two deflators diverge whenever inflation moves"
+    # The real cash rates are references, drawn as dashed steps; the model
+    # lines take mgplot's own palette. One chart carries both deflators, the
+    # other the realised one alone.
+    variants = (
+        (
+            [expected_label, realised_label],
+            "The real cash rate, and real r*",
+            (
+                "A rising nominal rate can be a falling real one: "
+                "the two deflators diverge whenever inflation moves"
+            ),
         ),
-        lfooter="Australia. Real r* is each model's own, deflated back. ",
-        rfooter=_footer(inflation=True),
-        show=False,
+        (
+            [realised_label],
+            "The realised real cash rate, and real r*",
+            "",
+        ),
     )
+    for columns, title, lheader in variants:
+        ax = mg.line_plot(
+            references[columns],
+            color=[colors[c] for c in columns],
+            style="--",
+            width=1.0,
+            drawstyle="steps-post",
+            annotate=True,
+            rounding=2,
+        )
+        mg.line_plot(models.reindex(months), ax=ax, width=2.0, annotate=True, rounding=2)
+        mg.finalise_plot(
+            ax,
+            title=title,
+            ylabel="Per cent, real",
+            y0=True,
+            legend={"loc": "best", "fontsize": "x-small"},
+            lheader=lheader,
+            lfooter="Australia. Real r* is each model's own, deflated back. ",
+            rfooter=_footer(inflation=True),
+            show=False,
+        )
 
 
 

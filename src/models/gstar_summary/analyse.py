@@ -4,7 +4,9 @@ from pathlib import Path
 
 import mgplot as mg
 import pandas as pd
+from matplotlib.axes import Axes
 
+from src.data.gdp import get_gdp
 from src.paths import CHARTS
 
 CHART_DIR = CHARTS / "gstar-summary"
@@ -51,20 +53,8 @@ def plot_summary(
         print(f"  {label:<36} {note}")
 
 
-def plot_spread(frame: pd.DataFrame, start: str | None = "1993Q1") -> None:
-    """Plot the range across models, which is the disagreement itself.
-
-    Worth reading against `rstar_summary`'s equivalent chart. There the band is
-    about a percentage point wide and no model identifies a level. Here it is a
-    fifth of that, which is the substantive difference between what this repo
-    knows about potential growth and what it knows about the neutral rate.
-    """
-    data = frame.loc[frame.index >= pd.Period(start, freq="Q")] if start else frame
-    usable = data.dropna(how="any")
-    if usable.empty or len(usable.columns) < MIN_MODELS_FOR_RANGE:
-        print("  note: fewer than two models overlap; skipping the spread chart")
-        return
-
+def _draw_range(usable: pd.DataFrame) -> Axes:
+    """Draw the range across models as a band, with the mean across them."""
     band = pd.DataFrame({"lower": usable.min(axis=1), "upper": usable.max(axis=1)})
     ax = mg.fill_between_plot(band, color="darkblue", alpha=0.18, label="Range across models")
     # The band's edges as thin lines, so their latest values are annotated. The
@@ -81,7 +71,71 @@ def plot_spread(frame: pd.DataFrame, start: str | None = "1993Q1") -> None:
         usable.mean(axis=1).rename("Mean across models"),
         ax=ax, color=["darkblue"], width=2.5, annotate=True, rounding=2,
     )
-    width = band["upper"] - band["lower"]
+    return ax
+
+
+def plot_against_gdp(frame: pd.DataFrame, start: str | None = "1993Q1") -> None:
+    """Plot the range of potential growth against actual real GDP growth.
+
+    Actual growth on two horizons: year-ended, the same horizon as the
+    potential lines, and six-month annualised, which turns sooner and is
+    noisier. Both are percentage changes in chain volume, seasonally adjusted
+    GDP. Drawn at full scale, so the COVID quarters set the axis.
+    """
+    data = frame.loc[frame.index >= pd.Period(start, freq="Q")] if start else frame
+    usable = data.dropna(how="any")
+    if usable.empty or len(usable.columns) < MIN_MODELS_FOR_RANGE:
+        print("  note: fewer than two models overlap; skipping the GDP chart")
+        return
+
+    gdp = get_gdp(gdp_type="CVM", seasonal="SA").data.astype(float)
+    if isinstance(gdp.index, pd.DatetimeIndex):
+        gdp.index = gdp.index.to_period("Q")
+    actual = pd.DataFrame({
+        "Actual GDP growth, year-ended": (gdp / gdp.shift(4) - 1) * 100,
+        "Actual GDP growth, six-month annualised": ((gdp / gdp.shift(2)) ** 2 - 1) * 100,
+    }).reindex(usable.index)
+
+    # Actual growth is the reference, drawn thin over the models' range.
+    ax = _draw_range(usable)
+    mg.line_plot(
+        actual,
+        ax=ax,
+        color=["darkgrey", "brown"],
+        style=["--", ":"],
+        width=[1.0, 1.0],
+        annotate=True,
+        rounding=2,
+    )
+    mg.finalise_plot(
+        ax,
+        title="Actual GDP growth against potential growth",
+        ylabel="Per cent",
+        y0=True,
+        legend={"loc": "best", "fontsize": "x-small"},
+        lheader=f"Potential: range and mean across {len(usable.columns)} sources",
+        rfooter="Built using: ABS 5206.0",
+        lfooter="Australia. Real GDP, chain volume, seasonally adjusted. ",
+        show=False,
+    )
+
+
+def plot_spread(frame: pd.DataFrame, start: str | None = "1993Q1") -> None:
+    """Plot the range across models, which is the disagreement itself.
+
+    Worth reading against `rstar_summary`'s equivalent chart. There the band is
+    about a percentage point wide and no model identifies a level. Here it is a
+    fifth of that, which is the substantive difference between what this repo
+    knows about potential growth and what it knows about the neutral rate.
+    """
+    data = frame.loc[frame.index >= pd.Period(start, freq="Q")] if start else frame
+    usable = data.dropna(how="any")
+    if usable.empty or len(usable.columns) < MIN_MODELS_FOR_RANGE:
+        print("  note: fewer than two models overlap; skipping the spread chart")
+        return
+
+    ax = _draw_range(usable)
+    width = usable.max(axis=1) - usable.min(axis=1)
     mg.finalise_plot(
         ax,
         title="How much the models disagree about potential growth",
@@ -111,6 +165,7 @@ def run_analyse(
 
     plot_summary(frame, notes, start=start)
     plot_spread(frame, start=start)
+    plot_against_gdp(frame, start=start)
 
     print("\nLatest potential growth:")
     for label, series in frame.items():
