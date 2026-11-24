@@ -63,19 +63,23 @@ def _draw_range(usable: pd.DataFrame) -> Axes:
         band.rename(columns={"upper": "_top", "lower": "_bottom"})[["_top", "_bottom"]],
         ax=ax, color=["darkblue", "darkblue"], width=[0.25, 0.25], annotate=True, rounding=2,
     )
+    return _draw_mean(usable, ax=ax)
+
+
+def _draw_mean(usable: pd.DataFrame, ax: Axes | None = None) -> Axes:
+    """Draw the mean across models."""
     # A mean across structural assumptions is a value no model produces. It
     # describes where the models sit; it is not an estimate. Same caveat as
     # `rstar_summary`, and the same reason `rstar_hlw`'s notes object to its
     # own blended median.
-    mg.line_plot(
+    return mg.line_plot(
         usable.mean(axis=1).rename("Mean across models"),
         ax=ax, color=["darkblue"], width=2.5, annotate=True, rounding=2,
     )
-    return ax
 
 
 def plot_against_gdp(frame: pd.DataFrame, start: str | None = "1993Q1") -> None:
-    """Plot the range of potential growth against actual real GDP growth.
+    """Plot the mean of potential growth against actual real GDP growth.
 
     Actual growth on two horizons: year-ended, the same horizon as the
     potential lines, and six-month annualised, which turns sooner and is
@@ -96,8 +100,8 @@ def plot_against_gdp(frame: pd.DataFrame, start: str | None = "1993Q1") -> None:
         "Actual GDP growth, six-month annualised": ((gdp / gdp.shift(2)) ** 2 - 1) * 100,
     }).reindex(usable.index)
 
-    # Actual growth is the reference, drawn thin over the models' range.
-    ax = _draw_range(usable)
+    # Actual growth is the reference, drawn thin over the models' mean.
+    ax = _draw_mean(usable)
     mg.line_plot(
         actual,
         ax=ax,
@@ -113,7 +117,7 @@ def plot_against_gdp(frame: pd.DataFrame, start: str | None = "1993Q1") -> None:
         ylabel="Per cent",
         y0=True,
         legend={"loc": "best", "fontsize": "x-small"},
-        lheader=f"Potential: range and mean across {len(usable.columns)} sources",
+        lheader=f"Potential: mean across {len(usable.columns)} sources",
         rfooter="Built using: ABS 5206.0",
         lfooter="Australia. Real GDP, chain volume, seasonally adjusted. ",
         show=False,
