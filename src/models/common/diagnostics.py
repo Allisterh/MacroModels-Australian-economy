@@ -516,15 +516,13 @@ def check_for_zero_coeffs(
     }
 
     df = pd.DataFrame(quantiles).T.sort_index()
-    problem_intensity = (
-        pd.DataFrame(np.sign(df.T))
-        .apply([lambda x: x.lt(0).sum(), lambda x: x.ge(0).sum()])
-        .min()
-        .astype(int)
-    )
+    # Per parameter, the smaller of how many quantiles sit below zero and how
+    # many sit at or above it: zero when the whole band is on one side.
+    signs = pd.DataFrame(np.sign(df.T))
+    problem_intensity = pd.concat([signs.lt(0).sum(), signs.ge(0).sum()], axis=1).min(axis=1).astype(int)
     marker = pd.Series(["*"] * len(problem_intensity), index=problem_intensity.index)
     markers = (
-        marker.str.repeat(problem_intensity).reindex(problem_intensity.index).fillna("")
+        marker.str.repeat(problem_intensity.tolist()).reindex(problem_intensity.index).fillna("")
     )
     df["Check Significance"] = markers
 

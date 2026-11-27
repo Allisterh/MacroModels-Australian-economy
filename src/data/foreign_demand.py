@@ -34,9 +34,10 @@ def get_major_trading_partner_growth_qrtly() -> DataSeries:
 
     """
     if FOREIGN_DEMAND_FILE.exists():
-        data = pd.read_parquet(FOREIGN_DEMAND_FILE)
-        if isinstance(data, pd.DataFrame):
-            data = data.iloc[:, 0]
+        frame = pd.read_parquet(FOREIGN_DEMAND_FILE)
+        data = frame.iloc[:, 0]
+        if not isinstance(data, pd.Series):
+            raise TypeError(f"{FOREIGN_DEMAND_FILE.name} should hold one column of growth rates")
         # Ensure quarterly PeriodIndex
         if not isinstance(data.index, pd.PeriodIndex):
             data.index = pd.PeriodIndex(data.index, freq="Q")

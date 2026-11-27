@@ -156,7 +156,7 @@ def refresh(source: GapSource, *, timeout: int = 3600) -> None:
         raise FileNotFoundError(f"no run script for {source.label}: {script}")
     print(f"  refreshing {source.label} via ./{source.script} ...")
     sys.stdout.flush()
-    subprocess.run(
+    subprocess.run(  # noqa: S603 - a fixed run script from this repo, not user input
         [str(script), *source.script_args], cwd=str(ROOT), check=True, timeout=timeout,
     )
     sys.stdout.flush()

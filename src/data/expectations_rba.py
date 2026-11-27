@@ -4,6 +4,7 @@ Provides RBA survey-based expectations for use in NAIRU Phillips curves,
 with the same phase-in arrangement as the model-based expectations.
 """
 
+import numpy as np
 import pandas as pd
 
 from src.data.dataseries import DataSeries
@@ -46,10 +47,14 @@ def get_rba_expectations() -> DataSeries:
     # PHASE_START to PHASE_END: linear interpolation
     phase_periods = pd.period_range(PHASE_START, PHASE_END, freq="Q")
     n_periods = len(phase_periods)
-    for i, period in enumerate(phase_periods):
-        weight = i / (n_periods - 1)
-        exp_value = rba_raw.loc[period] if period in rba_raw.index else INFLATION_TARGET
-        result.loc[period] = (1 - weight) * exp_value + weight * INFLATION_TARGET
+    weights = [i / (n_periods - 1) for i in range(n_periods)]
+    # The RBA value where the series has the quarter, the target where it does not.
+    raw_values = np.where(
+        phase_periods.isin(rba_raw.index), rba_raw.reindex(phase_periods).to_numpy(dtype=float), INFLATION_TARGET,
+    )
+    result.loc[phase_periods] = [
+        (1 - weight) * value + weight * INFLATION_TARGET for weight, value in zip(weights, raw_values, strict=True)
+    ]
 
     # Post-PHASE_END: use target
     post_phase = full_index > PHASE_END
@@ -72,7 +77,8 @@ if __name__ == "__main__":
     print(f"Phase period: {PHASE_START} to {PHASE_END}")
 
     exp = get_rba_expectations()
-    print(f"\nExpectations: {exp.data.first_valid_index()} to {exp.data.last_valid_index()}")
+    valid = exp.data.dropna().index
+    print(f"\nExpectations: {valid[0]!s} to {valid[-1]!s}")
     print(f"Latest: {exp.data.dropna().iloc[-1]:.2f}%")
 
     # Show phase region

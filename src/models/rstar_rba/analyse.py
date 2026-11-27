@@ -174,13 +174,21 @@ def plot_prior_posterior(trace: xr.DataTree, constants: dict) -> int:
     What stays is this model's own priors, which include a Beta on `rho` that
     no (kind, mu, sd) triple can express, and its parameter labels.
     """
+    def prior_for(name: str) -> prior_posterior.Prior | None:
+        if _prior_curve(name, constants, np.zeros(1)) is None:
+            return None
+
+        def curve(xs: np.ndarray) -> np.ndarray:
+            density = _prior_curve(name, constants, xs)
+            if density is None:
+                raise ValueError(f"no prior density for {name}")
+            return density
+
+        return curve
+
     return prior_posterior.plot_all(
         trace_group(trace, "posterior"),
-        lambda name: (
-            (lambda xs: _prior_curve(name, constants, xs))
-            if _prior_curve(name, constants, np.zeros(1)) is not None
-            else None
-        ),
+        prior_for,
         footers={
             "lheader": equation(trace, constants),
             "rfooter": footer_from_constants(constants) or "Built using: RBA F1; ABS 6401.0",
@@ -214,7 +222,8 @@ def print_diagnostics(
         print(f"divergences: {int(diverging.sum())} of {int(diverging.size)}")
 
     lam = float(trace_group(trace, "posterior")["lambda"].mean())
-    neutral = posterior_median(trace, "neutral", _period_index(frame))
+    index = _period_index(frame)
+    neutral = posterior_median(trace, "neutral", index)
     prescribed = posterior_median(trace, "prescribed", _period_index(frame))
     residual = posterior_median(trace, "rule_residual", _period_index(frame))
     gap = posterior_median(trace, "inflation_gap", _period_index(frame))
@@ -236,7 +245,7 @@ def print_diagnostics(
     print(f"  lambda, per pp of inflation        {lam / band:6.2f}   (nominal)")
     # Real is nominal less inflation expectations, not less the target: see
     # `plot_rstar_real_nominal` and `src/models/common/inflation_scale.py`.
-    expectations = get_unanchored_expectations(neutral.index)
+    expectations = get_unanchored_expectations(index)
     print(f"  neutral b_t, nominal               {neutral.iloc[-1]:6.2f}")
     print(f"  inflation expectations             {expectations.iloc[-1]:6.2f}")
     print(f"  neutral b_t, real (less exp'ns)    {neutral.iloc[-1] - expectations.iloc[-1]:6.2f}")

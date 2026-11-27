@@ -5,10 +5,20 @@ Note: ABS 6302 is published semi-annually (May and November quarters).
 """
 
 import numpy as np
+import pandas as pd
 
 from src.data.abs_loader import load_series
 from src.data.dataseries import DataSeries
 from src.data.series_specs import AWE_FULL_TIME_ADULTS
+
+
+def _quarterly(awe: pd.Series) -> pd.Series:
+    """Interpolate the semi-annual AWE linearly to calendar quarters, on a quarterly PeriodIndex."""
+    interpolated = awe.to_timestamp(how="end").resample("QE").interpolate(method="linear")
+    if not isinstance(interpolated, pd.Series) or not isinstance(interpolated.index, pd.DatetimeIndex):
+        raise TypeError("interpolated AWE should be a Series on a DatetimeIndex")
+    interpolated.index = interpolated.index.to_period("Q")
+    return interpolated
 
 
 def get_awe_index() -> DataSeries:
@@ -37,9 +47,7 @@ def get_awe_growth_qrtly() -> DataSeries:
 
     # Interpolate to quarterly (ABS 6302 is semi-annual: May & November)
     # Convert to timestamp, resample to quarterly, interpolate
-    awe_ts = awe.to_timestamp(how="end")
-    awe_quarterly = awe_ts.resample("QE").interpolate(method="linear")
-    awe_quarterly = awe_quarterly.to_period("Q")
+    awe_quarterly = _quarterly(awe)
 
     # Compute log growth
     log_awe = np.log(awe_quarterly)
@@ -64,9 +72,7 @@ def get_awe_growth_annual() -> DataSeries:
     awe = load_series(AWE_FULL_TIME_ADULTS).data
 
     # Interpolate to quarterly first
-    awe_ts = awe.to_timestamp(how="end")
-    awe_quarterly = awe_ts.resample("QE").interpolate(method="linear")
-    awe_quarterly = awe_quarterly.to_period("Q")
+    awe_quarterly = _quarterly(awe)
 
     # Compute year-on-year log growth
     log_awe = np.log(awe_quarterly)

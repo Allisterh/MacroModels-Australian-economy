@@ -159,6 +159,8 @@ def get_mortgage_buffers_qrtly() -> DataSeries:
 
     # Convert to quarterly PeriodIndex
     quarterly = series.resample("QE").last()
+    if not isinstance(quarterly.index, pd.DatetimeIndex):
+        raise TypeError("the resampled excess payments should carry a DatetimeIndex")
     quarterly.index = quarterly.index.to_period("Q")
 
     return DataSeries(

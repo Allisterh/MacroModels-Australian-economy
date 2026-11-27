@@ -93,11 +93,15 @@ def _ustar_spline(
 
 def _step_schedule(config: ModelConfig) -> str:
     """Describe the walk's step-size schedule for the run log, tapered or stepped."""
+    brk = ""
+    if config.break_window is not None:
+        brk = f"; at least {config.break_step:g} over {config.break_window[0]}-{config.break_window[1]}"
     if config.stepped_walk:
-        return f"sigma {config.taper_sigma_early:g} to {config.stepped_walk_end}, then {config.taper_sigma_late:g}"
+        return (f"sigma {config.taper_sigma_early:g} to {config.stepped_walk_end}, "
+                f"then {config.taper_sigma_late:g}{brk}")
     return (
         f"sigma {config.taper_sigma_early:g} tapering to {config.taper_sigma_late:g} "
-        f"at {config.taper_end}, then flat"
+        f"at {config.taper_end}, then flat{brk}"
     )
 
 
@@ -113,6 +117,10 @@ def _ustar_taper(
     """
     if obs_index is None:
         raise ValueError("the tapered walk needs obs_index to date its taper")
+    # The dated break, if any, is one more window on whichever schedule runs.
+    breaks: tuple[tuple[str, str, float], ...] = (
+        ((*config.break_window, config.break_step),) if config.break_window is not None else ()
+    )
     if config.stepped_walk:
         # No taper: the late step throughout, raised to the early step by a
         # window from the second quarter, the first having its own prior.
@@ -121,12 +129,13 @@ def _ustar_taper(
             model, obs_index, name="ustar",
             early=config.taper_sigma_late, late=config.taper_sigma_late, end=second,
             init_mu=config.taper_start_mu, init_sd=config.taper_init_sd,
-            windows=((second, config.stepped_walk_end, config.taper_sigma_early),),
+            windows=((second, config.stepped_walk_end, config.taper_sigma_early), *breaks),
         )
     return tapered_walk(
         model, obs_index, name="ustar",
         early=config.taper_sigma_early, late=config.taper_sigma_late, end=config.taper_end,
         init_mu=config.taper_start_mu, init_sd=config.taper_init_sd,
+        windows=breaks,
     )
 
 
@@ -334,6 +343,22 @@ def _phillips_equation(
     )
 
 
+def _state_description(config: ModelConfig) -> str:
+    """Return the u* state equation as the run log prints it."""
+    if config.ustar_structure == "spline":
+        return f"u*_t = sum_j c_j x B_j(t)   (natural cubic spline, knots at {', '.join(config.spline_knots)})"
+    if config.ustar_structure == "decay":
+        return "u*_t = u*_{t-1} + phi x (u*_eq - u*_{t-1}) + e   (sigma imposed)"
+    if config.ustar_structure == "taper":
+        return f"u*_t = u*_{{t-1}} + sigma_t x z_t   ({_step_schedule(config)})"
+    if config.ustar_drift:
+        return (
+            f"u*_t = u*_{{t-1}} - lambda x max(0, pi_exp - {config.anchor:g}) + e   "
+            f"(drift off from {config.ustar_drift_end}, sigma imposed)"
+        )
+    return "u*_t = u*_{t-1} + e   (sigma imposed)"
+
+
 def build_model(
     obs: dict[str, np.ndarray],
     config: ModelConfig | None = None,
@@ -349,19 +374,7 @@ def build_model(
 
     ygap = _output_gap(obs, model, config)
     ustar = _ustar_state(obs, model, config, obs_index)
-    state = "u*_t = u*_{t-1} + e   (sigma imposed)"
-    if config.ustar_structure == "spline":
-        state = f"u*_t = sum_j c_j x B_j(t)   (natural cubic spline, knots at {', '.join(config.spline_knots)})"
-    elif config.ustar_structure == "decay":
-        state = "u*_t = u*_{t-1} + phi x (u*_eq - u*_{t-1}) + e   (sigma imposed)"
-    elif config.ustar_structure == "taper":
-        state = f"u*_t = u*_{{t-1}} + sigma_t x z_t   ({_step_schedule(config)})"
-    elif config.ustar_drift:
-        state = (
-            f"u*_t = u*_{{t-1}} - lambda x max(0, pi_exp - {config.anchor:g}) + e   "
-            f"(drift off from {config.ustar_drift_end}, sigma imposed)"
-        )
-    descriptions.append(f"State:        {state}")
+    descriptions.append(f"State:        {_state_description(config)}")
 
     if config.include_okun:
         descriptions.append(f"Okun:         {_okun_equation(obs, model, ustar, ygap, config)}")

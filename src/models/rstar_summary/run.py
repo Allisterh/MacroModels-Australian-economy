@@ -9,8 +9,11 @@ is announced before it happens and `--no-refresh` turns it off.
 import argparse
 
 from src.models.common.inflation_scale import SCALES, TARGET
-from src.models.rstar_summary.analyse import run_analyse
+from src.models.rstar_summary.analyse import CHART_DIR, run_analyse
 from src.models.rstar_summary.sources import DEFAULT_SCALE, gather
+
+# Its own directory, so the opt-in four-line charts never replace the default ones.
+NO_FORWARD_CHART_DIR = CHART_DIR.parent / f"{CHART_DIR.name}-no-forward"
 
 
 def main(
@@ -19,13 +22,17 @@ def main(
     start: str | None = "1993Q1",
     verbose: bool = True,
     scale: str = DEFAULT_SCALE,
+    with_no_forward: bool = False,
 ) -> None:
     """Gather the r* estimates and chart them."""
     print("=" * 70)
     print("R* SUMMARY [every model, one nominal scale]")
     print("=" * 70)
-    frame, notes = gather(allow_refresh=allow_refresh, verbose=verbose, scale=scale)
-    run_analyse(frame, notes, start=start, scale=scale)
+    frame, notes = gather(
+        allow_refresh=allow_refresh, verbose=verbose, scale=scale, with_no_forward=with_no_forward,
+    )
+    chart_dir = NO_FORWARD_CHART_DIR if with_no_forward else None
+    run_analyse(frame, notes, chart_dir=chart_dir, start=start, scale=scale)
 
 
 if __name__ == "__main__":
@@ -43,6 +50,11 @@ if __name__ == "__main__":
         help=f"how real r* converts to nominal: 'expectations' (default) adds inflation "
              f"expectations, matching the RBA and CBA; 'target' adds {TARGET:g}%%",
     )
+    parser.add_argument(
+        "--with-no-forward", action="store_true",
+        help="add rstar_bonds estimated without the 5y5y forward, as a fourth line; "
+             f"charts go to {NO_FORWARD_CHART_DIR.name}/ so the default charts are kept",
+    )
     parser.add_argument("-q", "--quiet", action="store_true")
     args = parser.parse_args()
 
@@ -51,4 +63,5 @@ if __name__ == "__main__":
         start=args.start,
         verbose=not args.quiet,
         scale=args.nominal_on,
+        with_no_forward=args.with_no_forward,
     )

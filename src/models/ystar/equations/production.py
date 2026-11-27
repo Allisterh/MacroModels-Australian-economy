@@ -193,6 +193,7 @@ def production_potential_equation(
         constant = {}
 
     mfp_observed = bool(constant.get("mfp_observed", True))
+    required: tuple[str, ...]
     if constant.get("mfp_degree"):
         required = ("ratio_gk", "ratio_gl", "ratio_a")
     else:

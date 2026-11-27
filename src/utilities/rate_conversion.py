@@ -9,10 +9,21 @@ Example:
 
 """
 
+from typing import overload
+
 import numpy as np
 import pandas as pd
 
 
+# Overloaded so a caller gets back the type it passed in, not the whole union.
+@overload
+def annualize(quarterly_rate: pd.Series) -> pd.Series: ...
+@overload
+def annualize(quarterly_rate: pd.DataFrame) -> pd.DataFrame: ...
+@overload
+def annualize(quarterly_rate: np.ndarray) -> np.ndarray: ...
+@overload
+def annualize(quarterly_rate: float) -> float: ...
 def annualize(quarterly_rate: np.ndarray | pd.Series | pd.DataFrame | float) -> (
     np.ndarray | pd.Series | pd.DataFrame | float
 ):

@@ -515,6 +515,8 @@ def get_job_vacancies_qrtly() -> DataSeries:
     """
     vacancies = load_series(JOB_VACANCIES)
     data = vacancies.data.copy()
+    if not isinstance(data.index, pd.PeriodIndex):
+        raise TypeError("job vacancies should carry a PeriodIndex")
     data.index = data.index.to_timestamp(how="end").to_period("Q")
     data = data.reindex(pd.period_range(data.index[0], data.index[-1], freq="Q"))
 
@@ -543,6 +545,8 @@ def get_log_vu_ratio_qrtly() -> DataSeries:
     vacancies = get_job_vacancies_qrtly().data
     unemployed = get_unemployed_qrtly().data
     log_vu = np.log(vacancies / unemployed.reindex(vacancies.index))
+    if not isinstance(log_vu, pd.Series):
+        raise TypeError("log(V/U) should be a Series")
 
     return DataSeries(
         data=log_vu,

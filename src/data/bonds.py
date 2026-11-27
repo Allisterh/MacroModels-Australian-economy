@@ -6,6 +6,7 @@ Provides quarterly bond yields and derived breakeven inflation:
 - Breakeven inflation = nominal - indexed (1986+)
 """
 
+import pandas as pd
 
 from src.data.dataseries import DataSeries
 from src.data.rba_loader import (
@@ -32,6 +33,8 @@ def get_nominal_10y(*, monthly: bool = False) -> DataSeries:
     series = raw.data.copy()
     freq = "M" if monthly else "Q"
     freq_label = "monthly" if monthly else "quarterly"
+    if not isinstance(series.index, pd.DatetimeIndex):
+        raise TypeError("the 10-year yield should carry a DatetimeIndex")
     series.index = series.index.to_period(freq)
     series = series.groupby(series.index).last()
 
@@ -59,6 +62,8 @@ def get_indexed_yield(*, monthly: bool = False) -> DataSeries:
     series = raw.data.copy()
     freq = "M" if monthly else "Q"
     freq_label = "monthly" if monthly else "quarterly"
+    if not isinstance(series.index, pd.DatetimeIndex):
+        raise TypeError("the indexed bond yield should carry a DatetimeIndex")
     series.index = series.index.to_period(freq)
     series = series.groupby(series.index).last()
 
@@ -196,6 +201,8 @@ def get_corporate_spread(
 
     freq = "M" if monthly else "Q"
     freq_label = "monthly" if monthly else "quarterly"
+    if not isinstance(corp.index, pd.DatetimeIndex) or not isinstance(cgs.index, pd.DatetimeIndex):
+        raise TypeError("the corporate and CGS yields should carry a DatetimeIndex")
     corp.index = corp.index.to_period(freq)
     cgs.index = cgs.index.to_period(freq)
     corp = corp.groupby(corp.index).last()

@@ -4,8 +4,8 @@
 
 ```
 sample      1993Q1 onwards
-u* path     random walk, step size 0.3 tapering to 0.10 by 2002Q1, flat after;
-            start prior N(8, 5)
+u* path     random walk, step size 0.3 tapering to 0.10 by 2002Q1, flat after,
+            except 0.3 over 2020Q2-2022Q2 (the COVID break); start prior N(8, 5)
             (alternatives: the stepped and flat walks; a natural cubic spline,
             one interior knot at 2013Q1)
 equations   price Phillips curve only. The gap-form Okun equation is OFF
@@ -15,7 +15,8 @@ anchor      2.5% target, flat, with expectations entering as a deviation from it
 ```
 
 Asserted rather than estimated: the start date, the absence of Okun, and the
-random walk with its step-size schedule. Everything else is estimated.
+random walk with its step-size schedule, including the COVID break. Everything
+else is estimated.
 
 **The random walk is preferred because it imposes the least structure.** It
 fixes only how far u\* may move each quarter and leaves the shape to the data.
@@ -215,7 +216,8 @@ slowdown, booking the cycle as structural. So the step is loose at the start
 and falls to a tight value by `taper_end`. The late value allows a small rise in
 the 2001 slowdown, inside the shaded window, in return for letting the path
 settle after the fast fall in unemployment over 2002-04, without following the
-cycle around 2008 or after 2020.
+cycle around 2008 or after 2022. Over 2020Q2-2022Q2 the COVID break deliberately
+loosens it again: see the next section.
 
 **The first quarter** carries a wide prior centred below the 1993Q1 rate, which
 was deep slack, so the likelihood places the start.
@@ -234,13 +236,47 @@ that the data are holding u\* still.
 (the late one), and a tighter start prior centred on a judgement of u\* at the
 time, set by the `FLAT_WALK_*` settings. The data, not the prior, settle the
 start. It gives up the 1990s decline and gains a chart scaled to the present
-regime.
+regime. Its early step is the late one, so the COVID break, which raises the
+step to the early value, leaves it unchanged unless `--break-sigma` is given.
 
 **The stepped walk** (`--stepped-walk`): no taper, the early step until
 `--stepped-walk-end` (default `STEPPED_WALK_END`, the end of the shaded window),
 then the late one. It keeps u\* free through the 2002-04 fall and so settles
 sooner, at the cost of a rise in the 2001 slowdown; both happen inside the
-shaded window. The two step sizes are the taper's own.
+shaded window. The two step sizes are the taper's own, and the COVID break
+applies to it as to the default.
+
+## The COVID break
+
+The default since 27 Nov 2026. Inside 2020Q2 to 2022Q2, inclusive, the walk's
+step is raised to the early step, 0.3; outside it the schedule above holds.
+`--no-break` turns it off, `--break-window FIRST LAST` moves it and
+`--break-sigma` changes the step. It applies to the tapered and stepped walks.
+It is inert under the spline and decay structures, and under the flat walk,
+whose early step is already the late one.
+
+**Imposed, not estimated.** Both the window and the step are asserted. The date
+is the border closure and reopening, an event outside the model, which is what
+licenses an exception to a slow walk: u\* may have moved faster then, and the
+break allows that at one stated date instead of loosening the walk everywhere.
+The window was chosen after seeing the RBA's November 2026 Bulletin, Graph 6,
+whose NAIRU dips and then climbs over this period.
+
+On the 27 Nov 2026 runs, with the break against without: mean u\* over
+2016-2019 4.76 against 4.83, u\* at 2020Q1 4.65 against 4.77, and u\* at 2026Q2
+5.00 against 4.93.
+
+## Two features tested on 27 Nov 2026 and not adopted
+
+**A unit labour cost Phillips curve sharing the same u\*.** Its slope was well
+estimated (-1.76, sd 0.42), but it agreed with the price curve and left the
+path unchanged: u\* at 2026Q2 of 4.98 against 4.93.
+
+**Dropping the GSCPI term.** u\* at 2020Q1 rose to 5.22. The mean price
+residual over 2021Q1 to 2023Q4 rose from +0.02 to +0.09pp a quarter and its sd
+from 0.16 to 0.24, and the correlation of the four-quarter change in u\* with
+the trimmed mean gap went from +0.12 to -0.47, so u\* began moving against
+inflation. The term is necessary, and has no switch.
 
 ---
 
@@ -315,8 +351,8 @@ a plain run does and the others beside it (`charts/UStar-stepped/`,
 
 | specification | u\* structure |
 |---|---|
-| **Default run** (tapered walk) | step size tapering from loose to tight by 2002Q1 |
-| Stepped walk (`--stepped-walk`) | one large step size to the end of 2003, the tight one after |
+| **Default run** (tapered walk) | step size tapering from loose to tight by 2002Q1; COVID break |
+| Stepped walk (`--stepped-walk`) | one large step size to the end of 2003, the tight one after; COVID break |
 | Spline, 1 knot | knot 2013Q1 |
 | Spline, 2 knots | knots 1996Q1, 2013Q1 |
 
@@ -368,6 +404,7 @@ width over time. The 1993-2003 window is shaded.
 ./run-ustar.sh --no-inflation-lag                # drop last quarter's inflation from the Phillips curve
 ./run-ustar.sh --ustar-structure decay           # the decay law
 ./run-ustar.sh --taper-end 2004Q1                # --taper-* flags change the walk's schedule
+./run-ustar.sh --no-break                        # no COVID break: the schedule throughout
 ./run-ustar.sh --flat-walk                       # the flat walk, written to ustar_flat_walk
 ./run-ustar.sh --stepped-walk                    # the stepped walk, written to ustar_stepped_walk
 ./run-ustar.sh --stepped-walk --stepped-walk-end 2004Q4 --prefix ustar_sw2005   # step down a year later

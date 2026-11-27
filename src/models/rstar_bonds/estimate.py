@@ -11,6 +11,7 @@ import pytensor.tensor as pt
 import xarray as xr
 
 from src.models.common.model_constants import attach, get_dictionary, record_constant
+from src.models.common.sources import SourceSet
 from src.models.rstar_bonds.config import DEFAULT_OUTPUT_DIR, ModelConfig
 from src.models.rstar_bonds.observations import build_observations
 from src.models.ystar.base import (
@@ -641,6 +642,38 @@ def _print_window_spec(config: ModelConfig) -> None:
     print(f"Level:        {asserted}")
 
 
+def observations_for(
+    config: ModelConfig, *, verbose: bool = False,
+) -> tuple[dict[str, np.ndarray], pd.PeriodIndex, pd.DataFrame, SourceSet]:
+    """Build the observations a configuration describes, with every setting passed.
+
+    The one place a `ModelConfig` becomes a `build_observations` call. A caller
+    passing settings by hand gets that function's own defaults for any it
+    leaves out, which are not the model's: no forward, no AOFM premium.
+    """
+    return build_observations(
+        start=config.start,
+        end=config.end,
+        world_source=config.world_source,
+        deflator=config.deflator,
+        short_rate=config.short_rate,
+        us_premium_anchor=config.us_premium_anchor,
+        us_premium_source=config.us_premium_source,
+        use_curve=config.use_curve,
+        curve_maturity=config.curve_maturity,
+        au_premium_anchor=config.au_premium_anchor,
+        au_premium_source=config.au_premium_source,
+        au_premium_maturity=config.au_premium_maturity,
+        nominal_window=config.nominal_window,
+        use_forward=config.use_forward,
+        input_source=config.input_source,
+        joint_prefix=config.joint_prefix,
+        ystar_prefix=config.ystar_prefix,
+        ustar_prefix=config.ustar_prefix,
+        verbose=verbose,
+    )
+
+
 def run_estimate(
     config: ModelConfig | None = None,
     sampler_config: SamplerConfig | None = None,
@@ -678,27 +711,7 @@ def run_estimate(
     print(f"Sampler seed: {sampler_config.random_seed}")
 
     print("\nBuilding observations...")
-    obs, obs_index, chart_obs, sources = build_observations(
-        start=config.start,
-        end=config.end,
-        world_source=config.world_source,
-        deflator=config.deflator,
-        short_rate=config.short_rate,
-        us_premium_anchor=config.us_premium_anchor,
-        us_premium_source=config.us_premium_source,
-        use_curve=config.use_curve,
-        curve_maturity=config.curve_maturity,
-        au_premium_anchor=config.au_premium_anchor,
-        au_premium_source=config.au_premium_source,
-        au_premium_maturity=config.au_premium_maturity,
-        nominal_window=config.nominal_window,
-        use_forward=config.use_forward,
-        input_source=config.input_source,
-        joint_prefix=config.joint_prefix,
-        ystar_prefix=config.ystar_prefix,
-        ustar_prefix=config.ustar_prefix,
-        verbose=verbose,
-    )
+    obs, obs_index, chart_obs, sources = observations_for(config, verbose=verbose)
 
     print("Building model...")
     model = build_model(obs, obs_index, config=config)

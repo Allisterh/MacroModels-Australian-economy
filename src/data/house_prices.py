@@ -100,6 +100,8 @@ def _interpolate_annual_to_quarterly(annual: pd.Series) -> pd.Series:
 
     """
     # Convert to numeric for interpolation
+    if not isinstance(annual.index, pd.PeriodIndex):
+        raise TypeError("the annual dwelling stock should carry a PeriodIndex")
     years = annual.index.year + 0.5  # Mid-year (June)
     values = annual.to_numpy()
 
@@ -141,6 +143,8 @@ def _backcast_housing_wealth(
 
     # Calculate time-varying ratio (years before 1988.5 = June 1988)
     # Apply floor of 1.5 (minimum reasonable land/dwelling ratio)
+    if not isinstance(dwelling_qtr.index, pd.PeriodIndex):
+        raise TypeError("the quarterly dwelling stock should carry a PeriodIndex")
     years_from_1988 = (dwelling_qtr.index.year + (dwelling_qtr.index.quarter - 0.5) / 4) - 1988.5
     ratio = np.maximum(RATIO_1988 + years_from_1988 * RATIO_ANNUAL_GROWTH, 1.5)
 

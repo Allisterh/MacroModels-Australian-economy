@@ -119,7 +119,7 @@ def hma(series: pd.Series, n: int) -> pd.Series:
         ValueError: If series contains NaN, n < 3, n is even, or series too short
 
     """
-    if not isinstance(series, pd.core.series.Series):
+    if not isinstance(series, pd.Series):
         raise TypeError("The series argument must be a pandas Series")
     if series.isna().sum() > 0:
         raise ValueError("The series argument must not contain missing data")

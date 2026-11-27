@@ -298,4 +298,7 @@ def _log_gdp_per_hour() -> pd.Series:
     """Log of real GDP per hour worked (x100), quarterly."""
     gdp = load_series(GDP_CVM).data
     hours = load_series(HOURS_WORKED_INDEX).data
-    return np.log(gdp / hours) * 100
+    log_ratio = np.log(gdp / hours)
+    if not isinstance(log_ratio, pd.Series):
+        raise TypeError("log GDP per hour should be a Series")
+    return log_ratio * 100

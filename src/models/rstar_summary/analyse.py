@@ -10,6 +10,7 @@ reading an r* chart is actually making, and because a line that tracks it is
 reporting policy back rather than measuring neutral.
 """
 
+from collections.abc import Iterable
 from pathlib import Path
 
 import mgplot as mg
@@ -20,7 +21,7 @@ from src.data.cash_rate import get_cash_rate_monthly, get_cash_rate_qrtly
 from src.data.gdp import get_gdp_per_capita
 from src.data.inflation import get_trimmed_mean_annual
 from src.models.common.inflation_scale import scale_label, to_nominal, to_real
-from src.models.rstar_summary.sources import DEFAULT_SCALE, SOURCES
+from src.models.rstar_summary.sources import DEFAULT_SCALE, NO_FORWARD_SOURCE, SOURCES
 from src.models.ystar_ustar.results import load_results
 from src.paths import CHARTS
 
@@ -51,6 +52,10 @@ TREND_G_LABEL = f"{_TREND_WINDOW}Q trend GDP per capita growth + inflation expec
 # cash rate and silently became the wrong pair the moment a column was added.
 FORWARD_LABEL = "AOFM 5y5y risk-neutral forward"
 
+# Every line a chart may carry, opt-in ones included, so footers and titles can
+# look up what a plotted label is.
+_BY_LABEL = {source.label: source for source in (*SOURCES, NO_FORWARD_SOURCE)}
+
 
 # This is not a model and collects almost nothing of its own: the r* paths come
 # from the models, and the only series loaded here are the cash rate, inflation
@@ -58,7 +63,7 @@ FORWARD_LABEL = "AOFM 5y5y risk-neutral forward"
 # would claim data these charts never touched, and each model's own footer
 # already names its providers. So the footer names the MODELS plus what the
 # summary reads itself.
-def _footer(*, inflation: bool = False, supply: bool = False) -> str:
+def _footer(labels: Iterable[str], *, inflation: bool = False, supply: bool = False) -> str:
     """Return the "built from" line for one chart.
 
     PER CHART, not one constant for all four. The charts do not share inputs:
@@ -69,12 +74,13 @@ def _footer(*, inflation: bool = False, supply: bool = False) -> str:
     plotted line on that chart.
 
     Args:
+        labels: the lines plotted; each one's saved run is credited
         inflation: the chart reads trimmed-mean inflation (ABS 6401.0)
         supply: the chart nets out `ystar_ustar`'s Phillips supply term, which
             brings that model's imposed `sigma_okun` and gap definition with it
 
     """
-    models = [*(source.prefix for source in SOURCES), "expectations"]
+    models = [*(_BY_LABEL[label].prefix for label in labels if label in _BY_LABEL), "expectations"]
     if supply:
         models.append("ystar_ustar")
     data = ["RBA F1"]
@@ -305,7 +311,7 @@ def plot_real_cash_rate(
             legend={"loc": "best", "fontsize": "x-small"},
             lheader=lheader,
             lfooter="Australia. Real r* is each model's own, deflated back. ",
-            rfooter=_footer(inflation=True),
+            rfooter=_footer(data.columns, inflation=True),
             show=False,
         )
 
@@ -359,19 +365,29 @@ def plot_summary(
         annotate=True,
         rounding=2,
     )
+    # The lines that identify a level; the title and the footer's count both read it.
+    identified = [
+        label for label in data.columns if label not in _BY_LABEL or _BY_LABEL[label].identifies_level
+    ]
     # NO rheader. It used to list every model's latest value, which ran into the
     # lheader once a fourth model joined, and it was redundant anyway: each line
     # is annotated with its own latest value at the right-hand end.
     mg.finalise_plot(
         ax,
-        title="Australian nominal r*: the models that identify one",
+        title=(
+            "Australian nominal r*: the models that identify one"
+            if len(identified) == len(data.columns)
+            else "Australian nominal r*: the models that identify one, and one that does not"
+        ),
         ylabel="Per cent, nominal",
         y0=True,
         legend={"loc": "best", "fontsize": "x-small"},
         lheader=f"All converted to nominal: real estimates plus {scale_label(scale)}",
-        rfooter=_footer(),
+        rfooter=_footer(data.columns),
+        # Counts only lines that identify a level: the no-forward line is the
+        # bond model with one observable removed, not another assumption.
         lfooter=(
-            f"Australia. Spread between lines is {len(data.columns)} structural "
+            f"Australia. Spread between lines is {len(identified)} structural "
             "assumptions, not error. "
         ),
         show=False,
@@ -444,7 +460,7 @@ def plot_spread(frame: pd.DataFrame, start: str | None = "1993Q1") -> None:
         lheader=_forward_header(list(usable.columns)),
         rheader=f"Widest {widest.max():.2f}pp in {widest.idxmax()}; "
                 f"latest {widest.iloc[-1]:.2f}pp",
-        rfooter=_footer(),
+        rfooter=_footer(data.columns),
         lfooter="Australia. The mean is a description of where the models sit, not an estimate. ",
         show=False,
     )
@@ -524,7 +540,7 @@ def plot_stance(frame: pd.DataFrame, start: str | None = "1993Q1") -> None:
         y0=True,
         legend={"loc": "best", "fontsize": "x-small"},
         lheader="Cash rate less nominal r*, same arithmetic for every model. Positive = restrictive",
-        rfooter=_footer(),
+        rfooter=_footer(data.columns),
         lfooter="Australia. Spread between lines is structural assumptions, not error. ",
         show=False,
     )
@@ -599,7 +615,7 @@ def plot_stance_against_inflation(frame: pd.DataFrame, start: str | None = "1993
         # through, so without this nothing on the chart says the coloured lines
         # are a rate gap rather than a rate.
         lheader="The cash rate less each model's nominal r*",
-        rfooter=_footer(inflation=True, supply=True),
+        rfooter=_footer(data.columns, inflation=True, supply=True),
         # Kept SHORT: this chart's rfooter is the longest in the package, since
         # it credits four models plus two series, and a wordier left footer
         # runs straight into it.

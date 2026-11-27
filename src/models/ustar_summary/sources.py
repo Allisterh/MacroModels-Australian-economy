@@ -32,7 +32,7 @@ import pandas as pd
 
 from src.models.common.pooling import combine
 from src.models.ustar import compare as ustar_compare
-from src.models.ustar.config import ModelConfig
+from src.models.ustar.config import COVID_BREAK, ModelConfig
 from src.models.ustar.results import load_results as load_ustar_results
 from src.models.ystar_ustar import compare as joint_compare
 from src.models.ystar_ustar.config import ModelConfig as JointConfig
@@ -133,8 +133,8 @@ SOURCES: tuple[UstarSource, ...] = (
         name=_WALK,
         spec=_USTAR_DEFAULT,
         loader=_load_ustar,
-        note=f"one Phillips curve, u* a random walk whose step size tapers to {ModelConfig.taper_end}; "
-             "the default run",
+        note=f"one Phillips curve, u* a random walk whose step size tapers to {ModelConfig.taper_end}, "
+             f"raised again over {COVID_BREAK[0]}-{COVID_BREAK[1]} (the COVID break); the default run",
     ),
     UstarSource(
         model=_USTAR,

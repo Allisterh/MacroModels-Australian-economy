@@ -82,6 +82,10 @@ FLAT_WALK_INIT_SD = 1.0
 # of it and then settles.
 STEPPED_WALK_END = "2003Q4"
 
+# The default dated break in u*'s walk, first and last quarter inclusive: the
+# COVID border closure and reopening, a date known from outside the model.
+COVID_BREAK = ("2020Q2", "2022Q2")
+
 # Prior on `lambda_pi`, the weight on last quarter's inflation under
 # `inflation_lag`. Centred on half, wide enough to reach either end, and capped
 # below one: the weights on the lag and the target sum to one, so lambda = 1 is
@@ -241,6 +245,15 @@ class ModelConfig:
     # so the two walks differ only in how the step falls.
     stepped_walk: bool = False
     stepped_walk_end: str = STEPPED_WALK_END
+    # A DATED BREAK: inside (first, last) quarter, inclusive, the walk's step is
+    # raised to `break_sigma` (the early step when None); the schedule holds
+    # outside it. ON by default at `COVID_BREAK`, for the tapered and stepped
+    # walks; None (`--no-break`) turns it off. The slow walk stays everywhere
+    # else, so u* may move faster at one date known from outside the model
+    # without the walk being loosened across the sample. Imposed, not
+    # estimated. Inert for the other structures, as the taper settings are.
+    break_window: tuple[str, str] | None = COVID_BREAK
+    break_sigma: float | None = None
 
     # The inflation target, asserted flat across the sample. No phase-in: the
     # sample starts in 1993, inside the inflation-targeting era, so there is
@@ -472,6 +485,7 @@ class ModelConfig:
             if isinstance(self.start, str) and pd.Period(self.taper_end, freq="Q") <= pd.Period(self.start, freq="Q"):
                 raise ValueError(f"taper_end {self.taper_end} must fall after the sample start {self.start}")
         self._validate_stepped_walk()
+        self._validate_break()
         if self.inflation_lag and not self.include_phillips:
             raise ValueError("inflation_lag puts a term in the Phillips curve, so it needs the Phillips curve")
         if self.gap_source not in GAP_SOURCES:
@@ -486,6 +500,19 @@ class ModelConfig:
         end = pd.Period(self.stepped_walk_end, freq="Q")
         if isinstance(self.start, str) and end <= pd.Period(self.start, freq="Q"):
             raise ValueError(f"the stepped walk's large step ends at {self.stepped_walk_end}, before {self.start}")
+
+    def _validate_break(self) -> None:
+        """Check a dated break runs forwards."""
+        if self.break_window is None:
+            return
+        first, last = (pd.Period(q, freq="Q") for q in self.break_window)
+        if last < first:
+            raise ValueError(f"break_window {self.break_window} ends before it starts")
+
+    @property
+    def break_step(self) -> float:
+        """The step inside the break window: `break_sigma`, or the early step when unset."""
+        return self.taper_sigma_early if self.break_sigma is None else self.break_sigma
 
     @property
     def taper_start_mu(self) -> float:
@@ -517,6 +544,9 @@ class ModelConfig:
             constants["taper_init_sd"] = self.taper_init_sd
             if self.stepped_walk:
                 constants["stepped_walk_end"] = self.stepped_walk_end
+            if self.break_window is not None:
+                constants["break_window"] = ",".join(self.break_window)
+                constants["break_sigma"] = self.break_step
         elif not self.free_sigma_ustar:
             constants["sigma_ustar"] = self.sigma_ustar
         return constants

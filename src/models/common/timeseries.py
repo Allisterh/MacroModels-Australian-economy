@@ -30,6 +30,7 @@ def last_complete_quarter(today: pd.Timestamp | None = None) -> pd.Period:
 
 
 def plot_posterior_timeseries(
+    *,
     trace: xr.DataTree | None = None,
     var: str | None = None,
     index: pd.PeriodIndex | None = None,

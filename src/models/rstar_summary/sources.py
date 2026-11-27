@@ -61,6 +61,8 @@ class RstarSource:
         loader: returns the series, on whatever scale `nominal` says
         nominal: True if the loader already returns a nominal rate
         note: what this r* is anchored to, for the run log
+        identifies_level: False if no observable pins the level, so the line
+            is shape only and the chart must not call it an identified r*
 
     """
 
@@ -72,6 +74,7 @@ class RstarSource:
     note: str
     script_args: tuple[str, ...] = ()
     reads_forward: bool = True
+    identifies_level: bool = True
 
     @property
     def trace_path(self) -> Path:
@@ -242,6 +245,23 @@ SOURCES: tuple[RstarSource, ...] = (
     ),
 )
 
+# OPT-IN, not in `SOURCES`: `--with-no-forward` adds it. The bond model with the
+# AOFM 5y5y forward removed, so the gap between it and the bond line above is
+# the forward's contribution. Without the forward no observable speaks to the
+# level, so only its shape is evidence.
+NO_FORWARD_SOURCE = RstarSource(
+    label="Bond market, no 5y5y forward (level NOT identified)",
+    prefix="rstar_bonds_nofwd",
+    script="run-rstar-bonds.sh",
+    script_args=("--no-forward", "--prefix", "rstar_bonds_nofwd"),
+    loader=_load_bonds,
+    nominal=False,
+    note=("the bond line without the AOFM 5y5y forward: the level is NOT identified, "
+          "no observable speaks to it and it rests on the priors; read the shape only"),
+    reads_forward=False,
+    identifies_level=False,
+)
+
 
 def refresh(source: RstarSource, *, timeout: int = 3600) -> None:
     """Re-run one model's script, so its saved output carries today's data."""
@@ -253,7 +273,7 @@ def refresh(source: RstarSource, *, timeout: int = 3600) -> None:
     # without this the child's output appears BEFORE the header explaining why
     # it is running, and the log reads out of order.
     sys.stdout.flush()
-    subprocess.run(
+    subprocess.run(  # noqa: S603 - a fixed run script from this repo, not user input
         [str(script), *source.script_args], cwd=str(ROOT), check=True, timeout=timeout,
     )
     sys.stdout.flush()
@@ -264,6 +284,7 @@ def gather(
     allow_refresh: bool = True,
     verbose: bool = True,
     scale: str = DEFAULT_SCALE,
+    with_no_forward: bool = False,
 ) -> tuple[pd.DataFrame, dict[str, str]]:
     """Return every model's r* on a NOMINAL scale, refreshing stale runs first.
 
@@ -274,18 +295,20 @@ def gather(
             inflation expectations, matching the RBA and CBA;
             "target" adds 2.5%, which is what this package did before
             2026-09-16 and is kept so those numbers stay reproducible.
+        with_no_forward: add `NO_FORWARD_SOURCE` to the lines gathered
 
     Returns:
         (frame, notes). `frame` holds one nominal column per model on a shared
         quarterly index; `notes` maps each label to what its r* is anchored to.
 
     """
+    sources = (*SOURCES, NO_FORWARD_SOURCE) if with_no_forward else SOURCES
     if verbose:
         print("Checking vintages (a trace counts as current if written today):")
 
-    stale = [source for source in SOURCES if not source.is_current()]
+    stale = [source for source in sources if not source.is_current()]
     if verbose:
-        for source in SOURCES:
+        for source in sources:
             state = "current" if source.is_current() else "STALE"
             print(f"  {state:>8}  {source.label}")
 
@@ -297,7 +320,7 @@ def gather(
     elif stale and verbose:
         print(f"\n  --no-refresh: reading {len(stale)} stale run(s) as they stand")
 
-    columns, notes = _load_all(verbose=verbose, scale=scale)
+    columns, notes = _load_all(sources, verbose=verbose, scale=scale)
     if not columns:
         raise RuntimeError("no r* models could be loaded")
     return _drop_incomplete(pd.DataFrame(columns).sort_index(), verbose=verbose), notes
@@ -337,7 +360,9 @@ def _as_quarterly(series: pd.Series) -> pd.Series:
     return series.astype(float)
 
 
-def _load_all(*, verbose: bool, scale: str = DEFAULT_SCALE) -> tuple[dict[str, pd.Series], dict[str, str]]:
+def _load_all(
+    sources: tuple[RstarSource, ...], *, verbose: bool, scale: str = DEFAULT_SCALE,
+) -> tuple[dict[str, pd.Series], dict[str, str]]:
     """Load each source, converting every column to a NOMINAL rate.
 
     A model that cannot be loaded is skipped and named rather than fatal: one
@@ -350,7 +375,7 @@ def _load_all(*, verbose: bool, scale: str = DEFAULT_SCALE) -> tuple[dict[str, p
     label = inflation_scale.scale_label(scale)
     if verbose:
         print(f"\nLoading (real converts to nominal by adding {label}):")
-    for source in SOURCES:
+    for source in sources:
         try:
             series = _as_quarterly(source.loader(source.prefix))
         except (FileNotFoundError, KeyError, ValueError) as exc:

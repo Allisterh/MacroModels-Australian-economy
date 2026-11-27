@@ -21,11 +21,11 @@ Note: Uses same parsing logic as ~/ABS/notebooks/World Bank Commodity Prices.ipy
 """
 
 import re
-import urllib.request
 from functools import cache
 
 import numpy as np
 import pandas as pd
+import requests
 
 from src.data.dataseries import DataSeries
 
@@ -42,6 +42,8 @@ PINK_SHEET_URL = (
 
 # Landing page listing the current Pink Sheet documents
 PINK_SHEET_LANDING_PAGE = "https://www.worldbank.org/en/research/commodity-markets"
+# Seconds to wait for the landing page before falling back to the pinned URL.
+_SCRAPE_TIMEOUT = 30
 
 
 # --- Shared infrastructure ---
@@ -56,11 +58,11 @@ def _resolve_pink_sheet_url() -> str:
     """
     pattern =r'https://thedocs\.worldbank\.org/en/doc/[^"\']+/CMO-Historical-Data-Monthly\.xlsx'
     try:
-        req = urllib.request.Request(
-            PINK_SHEET_LANDING_PAGE, headers={"User-Agent": "Mozilla/5.0"},
+        response = requests.get(
+            PINK_SHEET_LANDING_PAGE, headers={"User-Agent": "Mozilla/5.0"}, timeout=_SCRAPE_TIMEOUT,
         )
-        with urllib.request.urlopen(req) as response:
-            html = response.read().decode("utf-8")
+        response.raise_for_status()
+        html = response.text
         match = re.search(pattern, html)
         if match:
             return match.group(0)
@@ -150,6 +152,8 @@ def _convert_to_aud_quarterly(usd_series: pd.Series) -> pd.Series:
     usd_aud = get_usd_aud_monthly()
     common_idx = usd_series.index.intersection(usd_aud.data.index)
     aud_series = usd_series.reindex(common_idx) * usd_aud.data.reindex(common_idx)
+    if not isinstance(aud_series.index, pd.PeriodIndex):
+        raise TypeError("the monthly AUD price should carry a PeriodIndex")
     return aud_series.groupby(aud_series.index.asfreq("Q")).mean()
 
 

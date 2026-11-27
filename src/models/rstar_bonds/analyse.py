@@ -394,7 +394,8 @@ def plot_wedge(results: RStarResults) -> None:
     # under a market anchor that repricing is imported and the largest move is
     # a quarter of the size, so a hardcoded "one leap at liftoff" would be false.
     steps = results.wedge_median().diff().dropna()
-    biggest = steps.abs().idxmax()
+    position = int(steps.abs().to_numpy().argmax())
+    biggest = steps.index[position]
     mg.finalise_plot(
         ax,
         title="The Australian wedge over world r*",
@@ -402,7 +403,7 @@ def plot_wedge(results: RStarResults) -> None:
         y0=True,
         legend={"loc": "best", "fontsize": "small"},
         lheader=f"r* less {loading:.2f} x world r*. Largest quarterly move "
-                f"{steps.loc[biggest]:+.2f} at {biggest}",
+                f"{steps.iloc[position]:+.2f} at {biggest}",
         rfooter=_rfooter(results),
         lfooter=_LFOOTER_BAND,
         show=False,

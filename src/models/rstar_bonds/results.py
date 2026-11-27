@@ -30,7 +30,7 @@ class RStarResults(PosteriorResults):
     obs: dict[str, np.ndarray]
     chart_obs: pd.DataFrame | None = None
 
-    def through(self, last: pd.Period) -> "RStarResults":
+    def through(self, last: pd.Period) -> RStarResults:
         """Return a copy of this run truncated at `last`, for CHARTING only.
 
         The model estimates a state for the quarter in progress, because the

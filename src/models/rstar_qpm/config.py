@@ -37,6 +37,7 @@ from pathlib import Path
 
 import numpy as np
 from scipy import stats
+from scipy.stats.distributions import rv_frozen
 
 from src.paths import MODEL_OUTPUTS
 
@@ -95,6 +96,7 @@ class Prior:
 
     def _evaluate(self, grid: np.ndarray) -> tuple[np.ndarray, float, float]:
         """Density on `grid`, mean and sd, from the matching scipy distribution."""
+        dist: rv_frozen
         if self.kind == "beta":
             dist = stats.beta(self.mu, self.sd)
         elif self.kind == "trunc":

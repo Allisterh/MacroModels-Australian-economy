@@ -89,23 +89,23 @@ neutral rate is defined at target inflation. The reason for changing is comparab
 RBA and CBA both convert using long-run expectations, so a chart built on the target was
 never quite like for like against a published neutral rate.
 
-The change is small and lands where it should. Over 1993Q1 onward the anchored series runs
-2.13 to 3.50 with an sd of 0.28:
+Over 1993Q1 onward the unanchored series runs 1.73 to 3.47 with an sd of 0.35:
 
 | 1993-99 | 2000-07 | 2008-15 | 2016-21 | 2022- |
 |---|---|---|---|---|
-| 2.98 | 2.50 | 2.60 | 2.32 | 2.57 |
+| 2.94 | 2.38 | 2.56 | 2.06 | 2.55 |
 
-So it is worth about +0.5pp through the 1990s re-anchoring, where expectations genuinely sat
-above target and the old convention understated every nominal path on this chart, and close
-to nothing after 2000.
+So against the flat target it is worth about +0.45pp through the 1990s re-anchoring, where
+expectations genuinely sat above target and the old convention understated every nominal path
+on this chart, little through 2000-15 and since 2022, and about -0.45pp over 2016-21, when
+expectations sat below target.
 
-**It is the ANCHORED series, not the unanchored one.** The unanchored median moves with the
-cycle (1.72 at its trough, 3.32 in 2023), and converting a neutral rate with it would drag
-the inflation cycle into r\*: nominal r\* would have fallen to 0.51 in 2020Q4 purely because
-expectations dipped. That is the same objection `rstar_rba`'s notes raise against deflating
-by realised inflation, and the anchored series does not attract it, as its 2022- mean of 2.57
-shows.
+**It is the unanchored median.** That is what people expected inflation to be, rather than
+a series pulled toward the target, and it is the comparable choice against published neutral
+rates. The cost is that it moves with the cycle (1.73 at its 2020Q3 trough, 2.66 through
+2023), so part of the movement in every nominal line here is expectations, not the real
+neutral rate: over 2016-21 the conversion sits about 0.45pp below where the target would put
+it.
 
 **It creates a dependency.** This package now needs a completed `./run-expectations.sh`, and
 it fails loudly rather than falling back, because a silent fallback would publish one
@@ -247,16 +247,17 @@ spread across the r\* models on these charts**. Aggregate potential growth runs 
 line about 4.4 and above every model on the chart; per capita puts it at 3.24, among them.
 Switching the series would not shift the line, it would change what the chart says.
 
-### The flat target, not anchored expectations
+### The flat target, not unanchored expectations
 
 The one place this package departs from [its own convention](#the-nominal-conversion), and
 deliberately. `to_nominal` converts the SCALE of an *estimated* real neutral rate, and matches
 what the RBA and CBA publish. This is not an estimate being converted: the golden rule says
 nominal neutral is real growth plus the inflation being targeted, so the target IS the second
 term. Substituting what people expect would make the benchmark drift with sentiment. The two
-conventions differ by up to about 0.5pp through the 1990s re-anchoring and little since.
+conventions differ by about +0.45pp through the 1990s re-anchoring and about -0.45pp over
+2016-21, and little in between or since 2022.
 
-**So one chart carries two nominal conventions.** The models on the summary chart use anchored
+**So one chart carries two nominal conventions.** The models on the summary chart use unanchored
 expectations; the growth proxy here uses the flat 2.5. They are not interchangeable and the
 difference is not zero.
 
@@ -272,12 +273,29 @@ The series is ABS 5206.0 key aggregates, "GDP per capita: Chain volume measures"
 adjusted, via `src.data.gdp.get_gdp_per_capita`. Quarterly back to 1959Q3, so the trend starts
 1984Q2 and covers the whole 1993Q1-on chart window.
 
+## The no-forward line (`--with-no-forward`)
+
+Every line on the chart reads the AOFM 5y5y forward. `--with-no-forward` adds a fourth:
+`rstar_bonds` estimated without it (`--no-forward`, saved as `rstar_bonds_nofwd`), so the gap
+between the two bond lines is what the forward contributes. Its charts go to their own
+folder, `charts/rstar-summary-no-forward/`, and the default chart is unchanged.
+
+**Its level is not identified.** Without the forward no observable in the bond model speaks
+to the level, which then rests on the priors. Only its shape is evidence, and the legend
+says so. It is the same model with one observable removed, not another structural
+assumption, so the footer's count of assumptions leaves it out.
+
+On the 27 Nov 2026 runs its stance (cash rate less nominal r\*) averaged 0.50 over 1993Q1 to
+2025Q3, against 0.36 for the bond line with the forward. So the forward lifts the bond
+model's r\* by about 0.14 on average.
+
 ## Usage
 
 ```bash
 ./run-rstar-summary.sh                  # refresh anything stale, then chart
 ./run-rstar-summary.sh --no-refresh     # chart the saved runs as they stand
 ./run-rstar-summary.sh --start 2000Q1   # shorter window
+./run-rstar-summary.sh --with-no-forward  # add the no-forward bond line; own chart folder
 ```
 
 Adding a model means one entry in `SOURCES` in `sources.py`: a label, the saved prefix, the

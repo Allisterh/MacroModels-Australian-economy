@@ -60,8 +60,7 @@ import numpy as np
 import pandas as pd
 
 from src.models.rstar_bonds.config import DEFAULT_OUTPUT_DIR, ModelConfig
-from src.models.rstar_bonds.estimate import build_model
-from src.models.rstar_bonds.observations import build_observations
+from src.models.rstar_bonds.estimate import build_model, observations_for
 from src.models.rstar_bonds.results import DEFAULT_CHART_BASE
 from src.models.ystar.base import SamplerConfig, sample_model
 
@@ -117,18 +116,7 @@ def _paths(config: ModelConfig, sampler_config: SamplerConfig) -> dict[str, pd.S
     the state, and reads a completed `ystar_ustar` run that this exercise does
     not truncate. Including it would add look-ahead for no gain.
     """
-    obs, obs_index, _, _ = build_observations(
-        start=config.start,
-        end=config.end,
-        world_source=config.world_source,
-        deflator=config.deflator,
-        short_rate=config.short_rate,
-        us_premium_anchor=config.us_premium_anchor,
-        us_premium_source=config.us_premium_source,
-        use_curve=config.use_curve,
-        curve_maturity=config.curve_maturity,
-        verbose=False,
-    )
+    obs, obs_index, _, _ = observations_for(config)
     model = build_model(obs, obs_index, config=config, verbose=False)
     trace = sample_model(model, sampler_config)
 
@@ -178,18 +166,7 @@ def run_vintages(
 
     # The full sample defines the last vintage and hence the "final" estimate
     # every revision is measured against.
-    _, full_index, _, _ = build_observations(
-        start=base_config.start,
-        end=base_config.end,
-        world_source=base_config.world_source,
-        deflator=base_config.deflator,
-        short_rate=base_config.short_rate,
-        us_premium_anchor=base_config.us_premium_anchor,
-        us_premium_source=base_config.us_premium_source,
-        use_curve=base_config.use_curve,
-        curve_maturity=base_config.curve_maturity,
-        verbose=False,
-    )
+    _, full_index, _, _ = observations_for(base_config)
     last = full_index[-1]
 
     vintages = list(pd.period_range(pd.Period(first, "Q"), last, freq="Q")[::step])

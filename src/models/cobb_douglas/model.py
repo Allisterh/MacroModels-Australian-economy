@@ -25,6 +25,7 @@ import matplotlib.pyplot as plt
 import mgplot as mg
 import numpy as np
 import pandas as pd
+from matplotlib.axes import Axes
 from statsmodels.tsa.filters.hp_filter import hpfilter
 
 from src.data import (
@@ -119,6 +120,8 @@ def load_data(
 
     # Drop missing values
     df = df.dropna()
+    if not isinstance(df.index, pd.PeriodIndex):
+        raise TypeError("the Cobb-Douglas inputs should carry a PeriodIndex")
 
     return CobbDouglasData(
         gdp=df["GDP"],
@@ -316,6 +319,8 @@ def calculate_potential_gdp(
 
     # Reconstruct potential GDP level with periodic re-anchoring
     start_idx = result["g_potential"].first_valid_index()
+    if not isinstance(start_idx, pd.Period):
+        raise TypeError(f"potential growth should start at a quarter, got {start_idx!r}")
     result["log_potential"] = np.nan
 
     # Initialize at actual GDP level
@@ -323,9 +328,9 @@ def calculate_potential_gdp(
 
     # Cumulate potential growth with re-anchoring
     reanchor_log = []
-    for idx in result.index:
+    for pos, idx in enumerate(result.index):
         if idx > start_idx and pd.notna(result.loc[idx, "g_potential"]):
-            prev_idx = result.index[result.index.get_loc(idx) - 1]
+            prev_idx = result.index[pos - 1]
 
             if idx in anchor_periods:
                 # Re-anchor to actual GDP
@@ -469,11 +474,14 @@ class DecompositionResult:
             "MFP": self.mfp["MFP Trend"].reindex(self.growth.index),
         })
 
-        # Sum to calendar years
-        annual_sum = annual.groupby(annual.index.year).sum()
+        # Sum to calendar years. `annual` is built on the growth index, so one year key serves both.
+        quarters = self.growth.index
+        if not isinstance(quarters, pd.PeriodIndex):
+            raise TypeError("growth contributions should carry a PeriodIndex")
+        annual_sum = annual.groupby(quarters.year).sum()
 
         # Also get actual GDP growth
-        gdp_annual = self.growth["g_GDP"].groupby(self.growth["g_GDP"].index.year).sum()
+        gdp_annual = self.growth["g_GDP"].groupby(quarters.year).sum()
 
         results = []
         for decade_start in range(1990, 2030, 10):
@@ -790,8 +798,11 @@ def plot_growth_decomposition(result: DecompositionResult, show: bool = True) ->
         "MFP (Trend)": result.mfp["MFP Trend"].reindex(result.growth.index),
     })
 
-    # Group by year and sum
-    annual_sum = annual.groupby(annual.index.year).sum()
+    # Group by year and sum. `annual` is built on the growth index, so one year key serves both.
+    quarters = result.growth.index
+    if not isinstance(quarters, pd.PeriodIndex):
+        raise TypeError("growth contributions should carry a PeriodIndex")
+    annual_sum = annual.groupby(quarters.year).sum()
     series_start_year = 1986  # first full year of data
     annual_sum = annual_sum.loc[annual_sum.index >= series_start_year]  # Full years only
     annual_sum = annual_sum.loc[annual_sum.index <= annual_sum.index[-1] - 1]  # Drop incomplete
@@ -800,7 +811,7 @@ def plot_growth_decomposition(result: DecompositionResult, show: bool = True) ->
     annual_sum.index = pd.PeriodIndex([pd.Period(y, freq="Y") for y in annual_sum.index])
 
     # Get actual GDP growth for line
-    gdp_annual = result.growth["g_GDP"].groupby(result.growth["g_GDP"].index.year).sum()
+    gdp_annual = result.growth["g_GDP"].groupby(quarters.year).sum()
     gdp_annual = gdp_annual.loc[gdp_annual.index.isin(annual_sum.index.year)]
     gdp_annual.index = annual_sum.index
 
@@ -858,17 +869,8 @@ def plot_sensitivity(result: DecompositionResult, show: bool = True) -> None:
     )
 
 
-def plot_phillips_crosscheck(result: DecompositionResult, show: bool = True) -> None:
-    """Plot Phillips curve cross-check (4 panels)."""
-    if result.phillips is None:
-        return
-
-    common = result.phillips
-
-    _fig, axes = plt.subplots(2, 2, figsize=(14, 10))
-
-    # 1. Time series: Output gap and inflation (twin axes)
-    ax = axes[0, 0]
+def _phillips_timeseries_panel(ax: Axes, common: pd.DataFrame) -> None:
+    """Draw the cross-check's first panel: the output gap, shaded, with inflation on a twin axis."""
     ax2 = ax.twinx()
 
     gap_df = pd.DataFrame({"Output Gap": common["Output Gap"]})
@@ -902,6 +904,19 @@ def plot_phillips_crosscheck(result: DecompositionResult, show: bool = True) -> 
     ax.set_title("Output Gap vs Core Inflation\n(Time Series)")
     ax.legend(loc="upper left", fontsize="x-small")
     ax2.legend(loc="upper right", fontsize="x-small")
+
+
+def plot_phillips_crosscheck(result: DecompositionResult, show: bool = True) -> None:
+    """Plot Phillips curve cross-check (4 panels)."""
+    if result.phillips is None:
+        return
+
+    common = result.phillips
+
+    _fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+
+    # 1. Time series: Output gap and inflation (twin axes)
+    _phillips_timeseries_panel(axes[0, 0], common)
 
     # 2. Scatter plot: Output gap vs inflation level (keep matplotlib)
     ax = axes[0, 1]

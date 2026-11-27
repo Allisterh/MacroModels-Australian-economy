@@ -79,19 +79,21 @@ def plot_parameter(
     sampled their prior rather than stating it. `reference` draws a vertical
     line, for where another run or another model put the same quantity.
     """
-    sampled = isinstance(prior, np.ndarray)
-    callable_prior = callable(prior)
+    # Branch once on what the prior is, keeping the narrowed value for later.
+    sampled_prior: np.ndarray | None = None
+    curve: Callable[[np.ndarray], np.ndarray] | None = None
     flat = draws.ravel()
-    if sampled:
-        prior_flat = np.asarray(prior).ravel()
-        kind, mu, sd = "sampled", float(prior_flat.mean()), float(prior_flat.std())
-    elif callable_prior:
-        kind, mu, sd = "curve", float("nan"), float("nan")
-    else:
+    if isinstance(prior, np.ndarray):
+        sampled_prior = prior.ravel()
+        kind, mu, sd = "sampled", float(sampled_prior.mean()), float(sampled_prior.std())
+    elif isinstance(prior, tuple):
         kind, mu, sd = prior
-    if sampled:
-        lo, hi = float(np.asarray(prior).min()), float(np.asarray(prior).max())
-    elif callable_prior:
+    else:
+        curve = prior
+        kind, mu, sd = "curve", float("nan"), float("nan")
+    if sampled_prior is not None:
+        lo, hi = float(sampled_prior.min()), float(sampled_prior.max())
+    elif curve is not None:
         lo, hi = float(flat.min()), float(flat.max())
     else:
         lo = 0.0 if kind == "half" else mu - _GRID_SD * sd
@@ -101,17 +103,18 @@ def plot_parameter(
     grid = np.linspace(lo - pad, hi + pad, 500)
 
     _, ax = plt.subplots(figsize=(9, 5))
-    if sampled:
-        label = "Prior, sampled"
-        prior_density = gaussian_kde(np.asarray(prior).ravel())(grid)
-    elif callable_prior:
-        label = "Prior"
-        prior_density = np.asarray(prior(grid))
+    # The prior's legend entry, kept apart from `label`, which is the x-axis text.
+    if sampled_prior is not None:
+        prior_label = "Prior, sampled"
+        prior_density = gaussian_kde(sampled_prior)(grid)
+    elif curve is not None:
+        prior_label = "Prior"
+        prior_density = np.asarray(curve(grid))
     else:
-        label = f"Prior, {'HalfNormal' if kind == 'half' else 'Normal'}"
-        label += f"({sd:g})" if kind == "half" else f"({mu:g}, {sd:g})"
+        prior_label = f"Prior, {'HalfNormal' if kind == 'half' else 'Normal'}"
+        prior_label += f"({sd:g})" if kind == "half" else f"({mu:g}, {sd:g})"
         prior_density = _prior_pdf(kind, mu, sd, grid)
-    ax.plot(grid, prior_density, color="grey", ls="--", lw=1.8, label=label)
+    ax.plot(grid, prior_density, color="grey", ls="--", lw=1.8, label=prior_label)
     for i, colour in zip(range(draws.shape[0]), _CHAIN_COLOURS, strict=False):
         ax.plot(grid, gaussian_kde(draws[i])(grid), color=colour, lw=1.0, ls=":", label=f"Chain {i}")
     ax.plot(grid, gaussian_kde(flat)(grid), color="black", lw=2.5, label="Posterior")

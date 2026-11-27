@@ -13,6 +13,7 @@ import pandas as pd
 from src.models.common.cli import add_run_args, add_sampler_args
 from src.models.ustar.analyse import run_analysis
 from src.models.ustar.config import (
+    COVID_BREAK,
     FLAT_WALK_INIT_MU,
     FLAT_WALK_INIT_SD,
     FLAT_WALK_START,
@@ -114,6 +115,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="The random walk with no taper: the early step size to --stepped-walk-end, the late one "
              f"after, prefix {STEPPED_WALK_PREFIX}. See MODEL_NOTES, 'The stepped walk'",
     )
+    parser.add_argument(
+        "--break-window", nargs=2, default=list(COVID_BREAK), metavar=("FIRST", "LAST"),
+        help="Raise the walk's step inside these quarters (inclusive), keeping the schedule "
+             f"outside them (default {COVID_BREAK[0]} {COVID_BREAK[1]}). See ModelConfig.break_window",
+    )
+    parser.add_argument(
+        "--no-break", action="store_true",
+        help="Turn off the dated break, so the walk follows its schedule throughout",
+    )
+    parser.add_argument(
+        "--break-sigma", type=float, default=None,
+        help="The step inside --break-window (default: --taper-sigma-early)",
+    )
     parser.add_argument("--stepped-walk-end", default=STEPPED_WALK_END, metavar="QUARTER",
                         help=f"Stepped walk: last quarter at the early step size (default {STEPPED_WALK_END})")
 
@@ -185,6 +199,8 @@ def config_from_args(args: argparse.Namespace) -> ModelConfig:
         taper_init_sd=args.taper_init_sd,
         stepped_walk=args.stepped_walk,
         stepped_walk_end=args.stepped_walk_end,
+        break_window=None if args.no_break else (args.break_window[0], args.break_window[1]),
+        break_sigma=args.break_sigma,
         free_sigma_ustar=args.free_sigma_ustar,
         ustar_drift=args.ustar_drift,
         ustar_drift_end=args.ustar_drift_end,

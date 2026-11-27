@@ -208,6 +208,8 @@ def get_business_sales_qrtly() -> DataSeries:
     for series_id in sa_sales[mc.id]:
         s = data[table][series_id]
         total = s if total is None else total.add(s, fill_value=0)
+    if total is None:
+        raise ValueError("no seasonally adjusted industry sales series found")
 
     return DataSeries(
         data=total,

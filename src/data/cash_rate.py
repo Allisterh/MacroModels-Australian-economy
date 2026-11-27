@@ -57,6 +57,8 @@ def get_cash_rate_qrtly() -> DataSeries:
 
     """
     monthly = get_cash_rate_monthly()
+    if not isinstance(monthly.data.index, pd.PeriodIndex):
+        raise TypeError("the monthly cash rate should carry a PeriodIndex")
     quarterly = monthly.data.sort_index().groupby(monthly.data.index.asfreq("Q")).last()
 
     return DataSeries(

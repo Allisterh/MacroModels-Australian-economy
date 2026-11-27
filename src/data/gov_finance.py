@@ -102,7 +102,7 @@ def _load_gfs_table15() -> dict[str, pd.Series]:
     rows = list(ws.iter_rows(values_only=True))
 
     # Row 6 has quarter labels (1-indexed in Excel, 0-indexed here → index 5)
-    quarter_labels = [v for v in rows[5] if v is not None and v != ""]
+    quarter_labels = [v for v in rows[5] if isinstance(v, str) and v != ""]
     periods = [_parse_quarter(q) for q in quarter_labels]
     idx = pd.PeriodIndex(periods, freq="Q-DEC")
 
@@ -115,8 +115,15 @@ def _load_gfs_table15() -> dict[str, pd.Series]:
 
     result = {}
     for name, row_idx in series_rows.items():
-        values = rows[row_idx][1 : len(periods) + 1]
-        s = pd.Series([float(v) if v is not None else np.nan for v in values], index=idx, name=name)
+        values: list[float] = []
+        for v in rows[row_idx][1 : len(periods) + 1]:
+            if v is None:
+                values.append(np.nan)
+            elif isinstance(v, (int, float)):
+                values.append(float(v))
+            else:
+                raise TypeError(f"GFS Table 15 {name}: expected a number, got {v!r}")
+        s = pd.Series(values, index=idx, name=name)
         result[name] = s
 
     wb.close()

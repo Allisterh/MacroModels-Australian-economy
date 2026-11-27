@@ -55,6 +55,7 @@ dependencies = [
     "pandas-stubs",
     "scipy-stubs",
     "numpy-typing",
+    "types-openpyxl",
     "types-selenium",
     "types-seaborn",
     "types-tabulate",

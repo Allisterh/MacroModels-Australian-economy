@@ -4,6 +4,7 @@ Calculates ULC from National Accounts components.
 """
 
 import numpy as np
+import pandas as pd
 
 from src.data.abs_loader import get_abs_data
 from src.data.dataseries import DataSeries
@@ -30,6 +31,8 @@ def get_ulc_growth_qrtly() -> DataSeries:
 
     ulc = coe / gdp
     log_ulc = np.log(ulc)
+    if not isinstance(log_ulc, pd.Series):
+        raise TypeError("log unit labour cost should be a Series")
     delta_ulc = log_ulc.diff(1) * 100
 
     return DataSeries(

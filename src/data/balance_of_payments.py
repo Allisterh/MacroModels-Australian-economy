@@ -110,6 +110,8 @@ def get_bop_services_balance_qrtly() -> DataSeries:
         validate_unique=True,
     ).iloc[0]
     series_id = row.name
+    if not isinstance(series_id, str):
+        raise TypeError(f"expected a string series ID, got {series_id!r}")
     series = data[_BOP_SERVICES_TABLE][series_id]
     return DataSeries(
         data=series,
