@@ -227,6 +227,13 @@ def _phillips_report(results: JointResults) -> list[str]:
     lines.append("    " + ", ".join(f"{name} {year[c]:+.2f}" for c, name in names.items() if c in year))
     if results.has_inflation_lag and "gamma_pi" in post:
         lines += _disinflation_lines(results, float(results.ustar_posterior().median(axis=1).iloc[-1]))
+    # The ULC curve's parameters, under `ulc_phillips`, all end in "_ulc".
+    ulc_names = [str(name) for name in post.data_vars if str(name).endswith("_ulc")]
+    if ulc_names:
+        lines.append("--- ULC Phillips curve ---")
+        for name in ulc_names:
+            lo, mid, hi = np.quantile(np.asarray(post[name].values).ravel(), [0.05, 0.5, 0.95])
+            lines.append(f"  {name:<23}: {mid:6.2f}   (90% {lo:.2f} to {hi:.2f})")
     return lines
 
 

@@ -138,6 +138,28 @@ ANCHOR_PHASE_END = "1998Q4"
 # no level to return to.
 LAMBDA_PI_PRIOR = {"mu": 0.5, "sigma": 0.3, "lower": 0.0, "upper": 0.99}
 
+# Priors for the ULC Phillips curve under `ulc_phillips`, after Cusbert (2017,
+# RBA Bulletin), put on the price curve's target-anchored footing:
+#
+#     dulc_t = q(a) + omega x [pi_q,t-1 - q(a)] + (1 - omega) x delta x [q(pi^e) - q(a)]
+#              + gamma_ulc x (u - u*)/u [+ gamma_ue_ulc x (ue - ue*)/ue]
+#              + lambda_ulc x du_t-1/u_t + e_ulc
+#
+# Persistence comes from last quarter's price inflation, as in Cusbert, not from
+# ULC's own noisy lag. The lag weight and the expectations weight copy the price
+# curve's, the slopes copy its slope, and the speed limit and the noise copy the
+# `nairu` ULC curve's, so no prior here is new.
+ULC_PRIORS: dict[str, dict[str, float]] = {
+    "omega_ulc": dict(LAMBDA_PI_PRIOR),
+    "delta_ulc": {"mu": 0.5, "sigma": 0.3},
+    "gamma_ulc": {"mu": -1.5, "sigma": 1.0},
+    "lambda_ulc": {"mu": -4.0, "sigma": 2.0},
+    "epsilon_ulc": {"sigma": 1.0},
+}
+# Under slack "both", underemployment's gap gets its own ULC slope, as it does
+# in the price curve.
+GAMMA_UE_ULC_PRIOR = {"mu": -1.5, "sigma": 1.0}
+
 
 @dataclass
 class ModelConfig:
@@ -560,6 +582,11 @@ class ModelConfig:
     # quarterly-basis gap: the published rate (one decimal) or the rate
     # computed from the published index (unrounded).
     pi_source: str = "published"
+    # Add a ULC Phillips curve beside the price curve, both reading u*. See
+    # ULC_PRIORS for the equation. Its dependent variable is not the series the
+    # gap is defined on, so it gives u* information that is not partly a
+    # rescaled copy of its own left-hand side.
+    ulc_phillips: bool = False
 
     output_dir: Path = field(default_factory=lambda: DEFAULT_OUTPUT_DIR)
 
@@ -676,6 +703,11 @@ class ModelConfig:
             )
         if self.pi_source not in PI_SOURCES:
             raise ValueError(f"pi_source must be one of {PI_SOURCES}, got {self.pi_source!r}")
+        if self.ulc_phillips and (not self.include_phillips or self.gap_spec == "cycle"):
+            raise ValueError(
+                "ulc_phillips sits beside the unemployment-gap price Phillips curve and reads its "
+                "expectations and lagged inflation, so it needs the Phillips curve and a non-cycle gap",
+            )
 
     @property
     def scale_constants(self) -> dict[str, float]:
@@ -718,6 +750,7 @@ class ModelConfig:
             "inflation_lag_window": self.inflation_lag_window,
             "expectations_series": self.expectations_series,
             "pi_source": self.pi_source,
+            "ulc_phillips": self.ulc_phillips,
         }
         if self.ustar_structure == "spline":
             # Under the spline there is no innovation variance to report, and

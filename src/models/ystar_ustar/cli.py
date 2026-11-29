@@ -36,6 +36,43 @@ def _scale_help(setting: str) -> str:
     return f"(default by --slack: {defaults})"
 
 
+def _add_phillips_args(parser: argparse.ArgumentParser) -> None:
+    """Add the options that shape the Phillips curves: the lag, expectations, inflation, ULC."""
+    # Not given (None) means the default, so an explicit --inflation-lag can be
+    # told apart from it when the Phillips curve is dropped.
+    parser.add_argument(
+        "--inflation-lag", dest="inflation_lag", action="store_const", const=True, default=None,
+        help="Last quarter's inflation in the Phillips curve (the default; accepted so existing "
+             "scripts still run). See ModelConfig.inflation_lag",
+    )
+    parser.add_argument(
+        "--no-inflation-lag", dest="inflation_lag", action="store_const", const=False,
+        help="Drop last quarter's inflation from the Phillips curve, restoring the equation "
+             "without backward-looking expectations (the lag is on by default)",
+    )
+    parser.add_argument(
+        "--inflation-lag-window", type=int, default=ModelConfig.inflation_lag_window, metavar="N",
+        help=f"With the lag on, the backward-looking expectations term reads the mean of the last N quarters' "
+             f"inflation (default {ModelConfig.inflation_lag_window}: last quarter's alone)",
+    )
+    parser.add_argument(
+        "--expectations-series", default=ModelConfig.expectations_series, choices=list(EXPECTATIONS_SERIES),
+        help=f"The expectations series in the Phillips curve's excess term (default "
+             f"{ModelConfig.expectations_series}); 'short' is the 1-year model's from "
+             f"{SHORT_EXPECTATIONS_START}, unanchored before. u* drift always reads the unanchored series",
+    )
+    parser.add_argument(
+        "--pi-source", default=ModelConfig.pi_source, choices=list(PI_SOURCES),
+        help=f"The quarterly trimmed mean the Phillips curve fits (default {ModelConfig.pi_source}, "
+             "one decimal); 'index' computes it from the published index, unrounded",
+    )
+    parser.add_argument(
+        "--ulc-phillips", action="store_true",
+        help="Add a ULC Phillips curve (Cusbert 2017) beside the price curve, both reading u*. "
+             "Run it under its own --prefix so the default run is untouched. See config.ULC_PRIORS",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Return the command-line parser."""
     parser = argparse.ArgumentParser(
@@ -121,34 +158,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Drop the Okun equation. sigma_v should return its prior: this is the "
              "control that shows the covariance is what identifies it",
     )
-    # Not given (None) means the default, so an explicit --inflation-lag can be
-    # told apart from it when the Phillips curve is dropped.
-    parser.add_argument(
-        "--inflation-lag", dest="inflation_lag", action="store_const", const=True, default=None,
-        help="Last quarter's inflation in the Phillips curve (the default; accepted so existing "
-             "scripts still run). See ModelConfig.inflation_lag",
-    )
-    parser.add_argument(
-        "--no-inflation-lag", dest="inflation_lag", action="store_const", const=False,
-        help="Drop last quarter's inflation from the Phillips curve, restoring the equation "
-             "without backward-looking expectations (the lag is on by default)",
-    )
-    parser.add_argument(
-        "--inflation-lag-window", type=int, default=ModelConfig.inflation_lag_window, metavar="N",
-        help=f"With the lag on, the backward-looking expectations term reads the mean of the last N quarters' "
-             f"inflation (default {ModelConfig.inflation_lag_window}: last quarter's alone)",
-    )
-    parser.add_argument(
-        "--expectations-series", default=ModelConfig.expectations_series, choices=list(EXPECTATIONS_SERIES),
-        help=f"The expectations series in the Phillips curve's excess term (default "
-             f"{ModelConfig.expectations_series}); 'short' is the 1-year model's from "
-             f"{SHORT_EXPECTATIONS_START}, unanchored before. u* drift always reads the unanchored series",
-    )
-    parser.add_argument(
-        "--pi-source", default=ModelConfig.pi_source, choices=list(PI_SOURCES),
-        help=f"The quarterly trimmed mean the Phillips curve fits (default {ModelConfig.pi_source}, "
-             "one decimal); 'index' computes it from the published index, unrounded",
-    )
+    _add_phillips_args(parser)
     parser.add_argument(
         "--two-sided-c", action="store_true",
         help="Normal(0, 2) prior on c instead of HalfNormal, so the sign is tested",
@@ -293,6 +303,7 @@ def config_from_args(args: argparse.Namespace) -> ModelConfig:
             inflation_lag_window=args.inflation_lag_window,
             expectations_series=args.expectations_series,
             pi_source=args.pi_source,
+            ulc_phillips=args.ulc_phillips,
     )
 
 

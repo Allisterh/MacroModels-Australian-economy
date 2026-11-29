@@ -30,8 +30,10 @@ from src.models.ystar_ustar.config import (
     ANCHOR_PHASE_END,
     ANCHOR_STEP_START,
     DEFAULT_OUTPUT_DIR,
+    GAMMA_UE_ULC_PRIOR,
     LAMBDA_PI_PRIOR,
     SHORT_EXPECTATIONS_START,
+    ULC_PRIORS,
     ModelConfig,
 )
 from src.models.ystar_ustar.observations import build_observations
@@ -738,6 +740,53 @@ def _phillips_equation(
     )
 
 
+def _ulc_phillips_equation(
+    obs: dict[str, np.ndarray],
+    model: pm.Model,
+    ustar: pt.TensorVariable,
+    anchor: np.ndarray,
+    keep: np.ndarray | None,
+    *,
+    uestar: pt.TensorVariable | None = None,
+) -> str:
+    """Fit the ULC Phillips curve beside the price curve, on the same u*.
+
+    Cusbert's (2017) unit labour cost equation on the price curve's footing:
+    anchored on the target with no free intercept, so ULC growth settles at
+    the inflation target when every other term is zero, which holds while the
+    labour share is stable. Last quarter's price inflation, not ULC's own lag,
+    carries the persistence, and the lag and the expectations excess share
+    one unit of weight. The speed limit is Cusbert's `du_{t-1}/u_t`. Under
+    slack "both", underemployment's gap enters with its own slope. Priors are
+    in ULC_PRIORS.
+    """
+    with model:
+        mc = set_model_coefficients(model, {name: dict(prior) for name, prior in ULC_PRIORS.items()})
+        anchor_quarterly = np.asarray(quarterly(anchor), dtype=float)
+        lagged = np.asarray(obs["pi_qtr_prev"], dtype=float) - anchor_quarterly
+        excess = np.asarray(quarterly(obs["pi_exp"]), dtype=float) - anchor_quarterly
+        u = pt.as_tensor_variable(obs["u"])
+        mu = (
+            anchor_quarterly
+            + mc["omega_ulc"] * lagged
+            + (1.0 - mc["omega_ulc"]) * mc["delta_ulc"] * excess
+            + mc["gamma_ulc"] * (u - ustar) / u
+            + mc["lambda_ulc"] * obs["du_speed"]
+        )
+        ue_term = ""
+        if uestar is not None:
+            gamma_ue = set_model_coefficients(model, {"gamma_ue_ulc": dict(GAMMA_UE_ULC_PRIOR)})["gamma_ue_ulc"]
+            ue = pt.as_tensor_variable(obs["ue"])
+            mu = mu + gamma_ue * (ue - uestar) / ue
+            ue_term = " + gamma_ue_ulc x ue_gap"
+        _observe("observed_ulc", mu, mc["epsilon_ulc"], np.asarray(obs["dulc"], dtype=float), keep)
+    label = _anchor_label(anchor)
+    return (
+        f"dulc = q({label}) + omega x [pi_q,t-1 - q({label})] + (1 - omega) x delta x [q(pi_exp) - q({label})]"
+        f" + gamma_ulc x u_gap{ue_term} + lambda_ulc x du_t-1/u_t + e_ulc"
+    )
+
+
 def _labour_equations(
     obs: dict[str, np.ndarray],
     model: pm.Model,
@@ -768,6 +817,9 @@ def _labour_equations(
                                     lag_window=config.inflation_lag_window)
         )
         descriptions.append(f"Phillips:     {phillips}")
+        if config.ulc_phillips:
+            ulc = _ulc_phillips_equation(obs, model, ustar, anchor, keep, uestar=uestar)
+            descriptions.append(f"ULC Phillips: {ulc}")
         if config.gap_spec == "cycle":
             # The unemployment gap is not a regressor here, but it is still the
             # model's headline output, so it is recorded for the charts.
@@ -892,21 +944,8 @@ def save_results(
     return output_dir
 
 
-def run_estimate(
-    config: ModelConfig | None = None,
-    sampler_config: SamplerConfig | None = None,
-    prefix: str = "ystar_ustar",
-    verbose: bool = False,
-    seed: int | None = None,
-) -> tuple[xr.DataTree, dict[str, np.ndarray], pd.PeriodIndex]:
-    """Build observations, sample the posterior, save the results."""
-    if config is None:
-        config = ModelConfig()
-    if sampler_config is None:
-        sampler_config = SamplerConfig()
-    if seed is not None:
-        sampler_config.random_seed = seed
-
+def _print_run_header(config: ModelConfig, seed: int | None) -> None:
+    """Print the run's sample, imposed values, equations, gap and seed before sampling."""
     scale = config.scale_constants
     print(f"Sample:       {config.start} -> {config.end or 'latest'}")
     print(
@@ -927,6 +966,8 @@ def run_estimate(
         equations.append("Okun")
     if config.include_phillips:
         equations.append("Phillips")
+    if config.ulc_phillips:
+        equations.append("ULC Phillips")
     print(f"Equations:    {' + '.join(equations)}")
     if config.inflation_lag:
         print("Backward-looking expectations: last quarter's inflation in the Phillips curve (lambda_pi)"
@@ -939,9 +980,26 @@ def run_estimate(
         print(f"Gap:          c x (pi - anchor) + v,  sigma_v={config.sigma_v:g} imposed")
     else:
         print(f"Gap:          c x (pi - anchor) + v,  sigma_v ~ HalfNormal({config.sigma_v_prior:g})")
-    print(f"Sampler seed: {sampler_config.random_seed}")
+    print(f"Sampler seed: {seed}")
 
-    print("\nBuilding observations...")
+
+def run_estimate(
+    config: ModelConfig | None = None,
+    sampler_config: SamplerConfig | None = None,
+    prefix: str = "ystar_ustar",
+    verbose: bool = False,
+    seed: int | None = None,
+) -> tuple[xr.DataTree, dict[str, np.ndarray], pd.PeriodIndex]:
+    """Build observations, sample the posterior, save the results."""
+    if config is None:
+        config = ModelConfig()
+    if sampler_config is None:
+        sampler_config = SamplerConfig()
+    if seed is not None:
+        sampler_config.random_seed = seed
+
+    _print_run_header(config, sampler_config.random_seed)
+
     obs, obs_index, chart_obs, sources = build_observations(
         start=config.start,
         end=config.end,
@@ -952,6 +1010,7 @@ def run_estimate(
         expectations_series=config.expectations_series,
         pi_source=config.pi_source,
         slack=config.slack,
+        ulc_phillips=config.ulc_phillips,
         verbose=verbose,
     )
 

@@ -116,12 +116,39 @@ changed from 1986Q3 to 1993Q1. See [`rstar_hlw/MODEL_NOTES.md`](../rstar_hlw/MOD
 posterior median reproduces the Cobb-Douglas input, so it would contribute a line this package
 has already decided not to carry.
 
+## What a nominal spending target would have prescribed
+
+Four further charts draw the monthly cash rate over a backplane that shades each quarter by
+how far nominal growth sat from a target of mean g* plus the 2.5% inflation target. Growth
+is year-ended, and quarterly annualised, which turns sooner and is about twice as noisy. Both
+share one shading scale, so a shade means the same gap on each, and the cap on the darkest
+shade keeps outliers from dominating. Bygones are bygones: a shortfall does not raise later
+targets.
+Red is above target, where the target prescribes tighter policy; blue below, looser. Within
+±0.5pp the quarter is left clear; each further percentage point is one shade darker, capped.
+The shading gives a direction and a strength, not a rate.
+
+g* is the mean of all five sources on the summary chart, on the quarters they share.
+
+Drawn for **nominal GDP** and **nominal domestic final demand**. GDP's deflator carries the
+terms of trade, export prices the RBA cannot move; DFD leaves them out.
+
+**The COVID quarters are hatched.** Growth over n quarters is distorted whenever the quarter
+or the one n before falls in the lockdowns (2020Q2-2021Q3, the window `ystar` excludes), so
+the hatch runs from the first lockdown quarter to n after the last: a year for year-ended
+growth, one quarter for quarterly.
+
+**A level target is not drawn.** It would make shortfalls up, but its gap is dominated by
+the price path, whose base date decides the answer: the real part, measured against the y*
+level, is close to zero.
+
 ## File structure
 
 ```
 src/models/gstar_summary/
 ├── sources.py       # the registry: what to load, how, and why HLW is not here
-├── analyse.py       # the two charts
+├── ngdp.py          # the nominal spending target, behind the cash rate
+├── analyse.py       # the charts
 ├── run.py           # CLI: --no-refresh, --start
 └── MODEL_NOTES.md   # this file
 

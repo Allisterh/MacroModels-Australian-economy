@@ -14,6 +14,8 @@ Whenever a statement rests on an **assumption, inference, guess, or memory** rat
 ## Project Overview
 
 MacroModels is an Australian macroeconomic modeling project that estimates NAIRU (Non-Accelerating Inflation Rate of Unemployment), potential output, and output gaps using Bayesian state-space models. The models use PyMC for estimation and draw on Australian Bureau of Statistics (ABS) data.
+`MODELS.md` digests each live model (how it works, assumptions, outputs); each model's
+MODEL_NOTES.md remains the authority.
 
 ## Commands
 

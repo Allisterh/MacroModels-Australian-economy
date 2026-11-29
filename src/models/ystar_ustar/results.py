@@ -508,6 +508,8 @@ class JointResults(PosteriorResults):
                  "epsilon_pi", "initial_trend_growth")
                 if name in self.posterior
             ]
+            # The ULC curve's parameters, under `ulc_phillips`, all end in "_ulc".
+            var_names += [str(name) for name in self.posterior.data_vars if str(name).endswith("_ulc")]
         return posterior_summary(self.trace, var_names=var_names, ci_prob=0.9)
 
 

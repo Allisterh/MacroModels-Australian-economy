@@ -7,6 +7,7 @@ import pandas as pd
 from matplotlib.axes import Axes
 
 from src.data.gdp import get_gdp
+from src.models.gstar_summary.ngdp import plot_ngdp_targeting
 from src.paths import CHARTS
 
 CHART_DIR = CHARTS / "gstar-summary"
@@ -161,7 +162,7 @@ def run_analyse(
     start: str | None = "1993Q1",
     chart_dir: Path | str | None = None,
 ) -> None:
-    """Write both charts and print the latest readings."""
+    """Write every chart and print the latest readings."""
     directory = Path(chart_dir) if chart_dir else CHART_DIR
     directory.mkdir(parents=True, exist_ok=True)
     mg.set_chart_dir(str(directory))
@@ -170,6 +171,7 @@ def run_analyse(
     plot_summary(frame, notes, start=start)
     plot_spread(frame, start=start)
     plot_against_gdp(frame, start=start)
+    plot_ngdp_targeting(frame)
 
     print("\nLatest potential growth:")
     for label, series in frame.items():

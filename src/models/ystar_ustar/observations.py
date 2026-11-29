@@ -12,6 +12,7 @@ Seven series on one aligned quarterly sample:
 - inflation expectations, %            (the `expectations` model's saved output)
 - import price growth, lagged annual   (ABS 6457.0)
 - GSCPI, lagged                        (live series)
+- unit labour cost growth, q/q %       (ABS 5206.0), added under `ulc_phillips`
 
 **Two inflation horizons, and it is a live specification choice rather than
 housekeeping.** `ystar` defines the gap on the four-quarter rate, because there
@@ -57,6 +58,7 @@ from src.data.labour_force import (
     get_underutilisation_rate_qrtly,
     get_unemployment_rate_qrtly,
 )
+from src.data.ulc import get_ulc_growth_qrtly
 from src.models.common.sources import SourceSet
 from src.models.ystar_ustar.config import SHORT_EXPECTATIONS_START
 from src.utilities.rate_conversion import annualize
@@ -159,6 +161,7 @@ def build_observations(
     expectations_series: str = "unanchored",
     pi_source: str = "published",
     slack: str = "unemployment",
+    ulc_phillips: bool = False,
     verbose: bool = False,
 ) -> tuple[dict[str, np.ndarray], pd.PeriodIndex, pd.DataFrame, SourceSet]:
     """Build observation arrays for joint estimation.
@@ -210,6 +213,14 @@ def build_observations(
             sources, pi_source=pi_source, inflation_lag=inflation_lag,
             inflation_lag_window=inflation_lag_window, expectations_series=expectations_series,
         ))
+    if ulc_phillips:
+        # The ULC curve's regressors, built on the full histories so the first
+        # sample quarter keeps its lags: last quarter's price inflation (the
+        # plain lag, whatever the price curve's window) and Cusbert's speed
+        # limit, last quarter's change in the slack rate over this quarter's rate.
+        columns["dulc"] = sources.take(get_ulc_growth_qrtly(), "unit labour cost growth q/q", key="dulc")
+        columns["pi_qtr_prev"] = columns["pi_qtr"].shift(1)
+        columns["du_speed"] = columns["u"].diff().shift(1) / columns["u"]
 
     if verbose:
         print("Input series coverage:")

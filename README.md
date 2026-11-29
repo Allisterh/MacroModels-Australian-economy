@@ -5,6 +5,8 @@ estimation in PyMC, with some deterministic growth accounting, on ABS and RBA da
 
 Each model has its own `MODEL_NOTES.md` recording what it assumes, what it is conditional on,
 and what should not be quoted from it. The links below go there; this page is only a map.
+[MODELS.md](MODELS.md) has a short digest of each live model: how it works, what it assumes,
+what it produces.
 
 ## Live models
 

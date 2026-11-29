@@ -281,6 +281,18 @@ DFD_DEFLATOR = ReqsTuple(
     zip_file="",
 )
 
+# Domestic Final Demand at current prices (quarterly, seasonally adjusted)
+DFD_CURRENT_PRICE = ReqsTuple(
+    cat="5206.0",
+    table="5206003_Expenditure_Current_Price",
+    did="Domestic final demand ;",
+    stype="SA",
+    unit="$ Millions",
+    seek_yr_growth=False,
+    calc_growth=False,
+    zip_file="",
+)
+
 # --- Modellers Database (1364.0.15.003) ---
 # Note: These series cover total population including defence/non-civilian employment
 # Unemployment rate must be calculated: (labour_force - employed) / labour_force * 100
